@@ -1,0 +1,8 @@
+package: api
+output: internal/adapter/inbound/http/api/server.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+output-options:
+  skip-prune: true

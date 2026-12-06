@@ -1,0 +1,47 @@
+# --- Go ---------------------------------------------------------------------
+/bin/
+*.exe
+*.exe~
+*.test
+*.out
+/coverage.out
+/coverage.html
+
+# --- Runtime data (SQLite database, WAL and shared-memory files) ------------
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# --- Logs and temporary files ----------------------------------------------
+*.log
+*.pid
+/tmp/
+.cache/
+
+# --- Environment / secrets --------------------------------------------------
+.env
+.env.*
+!.env.example
+
+# --- Frontend ---------------------------------------------------------------
+/web/node_modules/
+/web/.vite/
+/web/.svelte-kit/
+*.tsbuildinfo
+
+# --- Editors / OS -----------------------------------------------------------
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# --- Intentionally tracked --------------------------------------------------
+# /web/dist is committed on purpose: it is embedded into the Go binary via
+# //go:embed so a fresh clone can build a single self-contained binary with
+#   go build ./cmd/app
+# Rebuild it with:  cd web && npm run build
+# go.sum and web/package-lock.json are committed for reproducible builds.

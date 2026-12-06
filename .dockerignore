@@ -1,0 +1,20 @@
+# Build context exclusions
+.git
+.gitignore
+.idea
+.vscode
+bin
+data
+*.db
+*.db-shm
+*.db-wal
+coverage.out
+docker-compose*
+
+# Frontend: dependencies and host build output are recreated in the image
+web/node_modules
+web/dist
+
+# Docs
+PLAN.md
+README.md

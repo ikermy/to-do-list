@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+}
+
+html {
+  color-scheme: light dark;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  background-color: #f1f5f9;
+  background-image: radial-gradient(
+    60rem 60rem at 50% -20%,
+    rgba(99, 102, 241, 0.18),
+    transparent 60%
+  );
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background-color: #020617;
+    background-image: radial-gradient(
+      60rem 60rem at 50% -20%,
+      rgba(99, 102, 241, 0.28),
+      transparent 60%
+    );
+  }
+}
+
+::selection {
+  background: rgba(99, 102, 241, 0.25);
+}
