@@ -4,8 +4,8 @@
 конкурентно-безопасным SQLite, сквозной типобезопасностью Go ↔ TypeScript и
 современным лёгким интерфейсом.
 
-> **Деплой и CI/CD намеренно не включены** в текущую итерацию (по запросу).
-> Всё остальное — рабочее и проверенное.
+> **Деплой (CD) не включён** в эту итерацию; **CI** (lint, `go test -race`, проверка
+> контракта, сборка SPA и бинаря) добавлен в `.github/workflows/ci.yml`.
 
 ---
 
@@ -193,6 +193,31 @@ cd web && npm run check             # svelte-check (TypeScript strict)
 make gen     # oapi-codegen (Go) + openapi-typescript (TS)
 ```
 
+### CI (GitHub Actions)
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) на push/PR прогоняет:
+- **backend:** `go vet`, `golangci-lint`, `go test -race`, проверку что
+  `server.gen.go` соответствует `api/openapi.yaml` (`git diff --exit-code`);
+- **frontend:** `npm ci`, `svelte-check`, `vite build`, проверку `schema.d.ts`;
+- **build:** сборку SPA и `go build ./cmd/app`.
+
+То же локально: `make ci`.
+
+### Чистая упаковка архива (важно для ревью)
+
+`.gitignore` исключает `node_modules/`, `bin/`, `.idea/`, `data/`, БД, логи — в Git
+попадают только исходники (`git ls-files`). Поэтому **не архивируйте рабочую
+папку**: в zip попадут `.git/`, `node_modules/` и бинарники. Собирайте архив из Git:
+
+```bash
+git add -A && git commit -m "..."
+make archive      # → joon-clean.zip из HEAD (без node_modules/.git/bin/data)
+```
+
+`web/dist` хранится в репозитории намеренно: он встраивается через `//go:embed`,
+поэтому свежий клон собирается командой `go build ./cmd/app` без предварительной
+сборки фронта. Пересобирается он в `make build`, CI и Dockerfile.
+
 ---
 
 ## Ключевые решения (ADR, кратко)
@@ -227,9 +252,10 @@ make gen     # oapi-codegen (Go) + openapi-typescript (TS)
 
 ## Не включено в эту итерацию
 
-По запросу пропущены **деплой** (Docker/Fly.io/Render) и **CI/CD** (GitHub Actions).
-Архитектура к ним готова: есть `/healthz`, `/readyz`, `/metrics`, конфиг через
-окружение и graceful shutdown — остаётся добавить пайплайн сборки/публикации.
+- **CD/деплой** (Fly.io/Render/публикация образа). Локальный запуск в Docker есть
+  (`deploy/`), а к production-деплою проект готов: `/healthz`, `/readyz`, `/metrics`,
+  конфиг через окружение и graceful shutdown.
+- **Автодеплой в CI** — сам CI (lint/test/build) добавлен; CD не настроен.
 
 ---
 

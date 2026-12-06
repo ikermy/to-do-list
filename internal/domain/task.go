@@ -10,7 +10,7 @@ type Task struct {
 	ID        TaskID
 	Title     TaskTitle
 	Done      bool
-	Version   uint64
+	Version   int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

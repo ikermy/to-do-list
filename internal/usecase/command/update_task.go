@@ -23,7 +23,7 @@ type UpdateTaskCmd struct {
 	ID      domain.TaskID
 	Title   *string
 	Done    *bool
-	Version uint64
+	Version int64
 }
 
 // Handle loads the task, verifies the version precondition, applies the patch

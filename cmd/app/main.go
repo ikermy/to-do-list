@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"joon/internal/app"
@@ -39,12 +40,19 @@ func runHealthcheck() error {
 	if port == "" {
 		port = "8080"
 	}
+	portNum, err := strconv.Atoi(port)
+	if err != nil || portNum < 1 || portNum > 65535 {
+		return fmt.Errorf("invalid PORT %q", port)
+	}
+
 	client := &http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Get("http://127.0.0.1:" + port + "/healthz")
+	// #nosec G107 G704 -- fixed loopback URL built from a validated numeric port.
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/healthz", portNum))
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
+
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("unexpected status %d", resp.StatusCode)
 	}

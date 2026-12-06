@@ -85,11 +85,11 @@ func (s *seqIDs) NewID() domain.TaskID {
 	return domain.TaskID("id-" + string(rune('0'+s.n)))
 }
 
-func mustTitle(t *testing.T, raw string) domain.TaskTitle {
+func mustTitle(t *testing.T) domain.TaskTitle {
 	t.Helper()
-	title, err := domain.NewTaskTitle(raw)
+	title, err := domain.NewTaskTitle("Task")
 	if err != nil {
-		t.Fatalf("NewTaskTitle(%q): %v", raw, err)
+		t.Fatalf("NewTaskTitle: %v", err)
 	}
 	return title
 }
@@ -143,7 +143,7 @@ func TestUpdateTask_Toggle(t *testing.T) {
 	repo := newFakeRepo()
 	repo.tasks["t1"] = domain.Task{
 		ID:        "t1",
-		Title:     mustTitle(t, "Task"),
+		Title:     mustTitle(t),
 		Done:      false,
 		Version:   3,
 		CreatedAt: time.Unix(0, 0).UTC(),
@@ -168,7 +168,7 @@ func TestUpdateTask_VersionConflict(t *testing.T) {
 	t.Parallel()
 
 	repo := newFakeRepo()
-	repo.tasks["t1"] = domain.Task{ID: "t1", Title: mustTitle(t, "Task"), Version: 5}
+	repo.tasks["t1"] = domain.Task{ID: "t1", Title: mustTitle(t), Version: 5}
 	handler := command.NewUpdateTask(repo, fixedClock{})
 
 	done := true
@@ -185,7 +185,7 @@ func TestUpdateTask_InvalidRename(t *testing.T) {
 	t.Parallel()
 
 	repo := newFakeRepo()
-	repo.tasks["t1"] = domain.Task{ID: "t1", Title: mustTitle(t, "Task"), Version: 0}
+	repo.tasks["t1"] = domain.Task{ID: "t1", Title: mustTitle(t), Version: 0}
 	handler := command.NewUpdateTask(repo, fixedClock{})
 
 	bad := "   "
@@ -199,7 +199,7 @@ func TestDeleteTask_Handle(t *testing.T) {
 	t.Parallel()
 
 	repo := newFakeRepo()
-	repo.tasks["t1"] = domain.Task{ID: "t1", Title: mustTitle(t, "Task")}
+	repo.tasks["t1"] = domain.Task{ID: "t1", Title: mustTitle(t)}
 	handler := command.NewDeleteTask(repo)
 
 	if err := handler.Handle(context.Background(), "t1"); err != nil {

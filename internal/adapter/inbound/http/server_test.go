@@ -131,6 +131,14 @@ func TestAPI_FullLifecycle(t *testing.T) {
 		t.Fatalf("conflict content-type = %q", ct)
 	}
 
+	missing := doJSON(t, h, http.MethodPatch, "/api/v1/tasks/6f1f9d2a-0000-4000-8000-000000000000", map[string]any{
+		"done":    true,
+		"version": 0,
+	})
+	if missing.Code != http.StatusNotFound {
+		t.Fatalf("patch missing status = %d, want 404 (body=%s)", missing.Code, missing.Body.String())
+	}
+
 	del := doJSON(t, h, http.MethodDelete, "/api/v1/tasks/"+task.Id.String(), nil)
 	if del.Code != http.StatusNoContent {
 		t.Fatalf("delete status = %d", del.Code)

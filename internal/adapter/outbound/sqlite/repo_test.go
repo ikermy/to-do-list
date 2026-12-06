@@ -161,3 +161,39 @@ func TestRepo_ConcurrentCreates(t *testing.T) {
 		t.Fatalf("persisted %d tasks, want %d", len(all), workers)
 	}
 }
+
+func TestRepo_PersistsAcrossReopen(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "persist.db")
+	ctx := context.Background()
+
+	first, err := sqlite.Open(path, 2)
+	if err != nil {
+		t.Fatalf("open first: %v", err)
+	}
+	if err := sqlite.Migrate(ctx, first.Writer); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	task := newTask(t, "persist-1", "Survives restart")
+	task.Done = true
+	if err := sqlite.NewRepo(first).Create(ctx, task); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatalf("close first: %v", err)
+	}
+
+	second, err := sqlite.Open(path, 2)
+	if err != nil {
+		t.Fatalf("open second: %v", err)
+	}
+	t.Cleanup(func() { _ = second.Close() })
+
+	got, err := sqlite.NewRepo(second).Get(ctx, "persist-1")
+	if err != nil {
+		t.Fatalf("get after reopen: %v", err)
+	}
+	if got.Title.String() != "Survives restart" || !got.Done {
+		t.Fatalf("unexpected task after reopen: %+v", got)
+	}
+}

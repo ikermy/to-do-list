@@ -32,7 +32,7 @@ func (r *Repo) Create(ctx context.Context, task *domain.Task) error {
 		string(task.ID),
 		task.Title.String(),
 		boolToInt(task.Done),
-		int64(task.Version),
+		task.Version,
 		formatTime(task.CreatedAt),
 		formatTime(task.UpdatedAt),
 	)
@@ -57,7 +57,7 @@ func (r *Repo) List(ctx context.Context, filter domain.TaskFilter) ([]domain.Tas
 	if err != nil {
 		return nil, fmt.Errorf("query tasks: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	tasks := make([]domain.Task, 0)
 	for rows.Next() {
@@ -96,7 +96,7 @@ func (r *Repo) Update(ctx context.Context, task *domain.Task) error {
 		boolToInt(task.Done),
 		formatTime(task.UpdatedAt),
 		string(task.ID),
-		int64(task.Version),
+		task.Version,
 	)
 	if err != nil {
 		return fmt.Errorf("update task: %w", err)
@@ -178,7 +178,7 @@ func scanTask(row rowScanner) (domain.Task, error) {
 		ID:        domain.TaskID(id),
 		Title:     titleVO,
 		Done:      done != 0,
-		Version:   uint64(version),
+		Version:   version,
 		CreatedAt: created,
 		UpdatedAt: updated,
 	}, nil

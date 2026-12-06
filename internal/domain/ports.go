@@ -9,8 +9,11 @@ import (
 type TaskFilter int
 
 const (
+	// FilterAll returns every task.
 	FilterAll TaskFilter = iota
+	// FilterActive returns only tasks that are not done.
 	FilterActive
+	// FilterDone returns only completed tasks.
 	FilterDone
 )
 

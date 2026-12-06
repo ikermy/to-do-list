@@ -1,6 +1,6 @@
 GO ?= go
 
-.PHONY: run build test race fuzz vet fmt lint web web-install web-check gen clean
+.PHONY: run build test race fuzz vet fmt lint web web-install web-check gen ci archive clean
 
 ## run: start the API/SPA server (expects web/dist to exist)
 run:
@@ -55,3 +55,10 @@ gen:
 ## clean: remove build output and local data
 clean:
 	rm -rf bin data
+
+## ci: approximate the GitHub Actions pipeline locally
+ci: vet race web-check build
+
+## archive: clean zip from the last commit (no node_modules/.git/bin/data)
+archive:
+	git archive --format=zip --prefix=joon/ -o joon-clean.zip HEAD

@@ -1,0 +1,94 @@
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: backend (vet, lint, test -race)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: install golangci-lint
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+
+      - name: golangci-lint
+        run: $(go env GOPATH)/bin/golangci-lint run
+
+      - name: tests (race)
+        run: go test -race -count=1 ./...
+
+      - name: generated Go server is up to date (oapi-codegen)
+        run: |
+          go tool oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
+          git diff --exit-code -- internal/adapter/inbound/http/api/server.gen.go
+
+  frontend:
+    name: frontend (type-check, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: install
+        working-directory: web
+        run: npm ci
+
+      - name: type-check
+        working-directory: web
+        run: npm run check
+
+      - name: build
+        working-directory: web
+        run: npm run build
+
+      - name: generated TS client is up to date (openapi-typescript)
+        working-directory: web
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/lib/api/schema.d.ts
+
+  build:
+    name: build binary (embedded SPA)
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: build SPA
+        working-directory: web
+        run: npm ci && npm run build
+
+      - name: build binary
+        run: go build -trimpath -o bin/app ./cmd/app

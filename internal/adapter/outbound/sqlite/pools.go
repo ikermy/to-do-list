@@ -81,7 +81,7 @@ func ensureDir(path string) error {
 	if dir == "" || dir == "." {
 		return nil
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("create db dir %q: %w", dir, err)
 	}
 	return nil

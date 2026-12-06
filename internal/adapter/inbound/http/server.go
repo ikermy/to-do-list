@@ -110,7 +110,7 @@ func (s *Server) UpdateTask(ctx context.Context, req api.UpdateTaskRequestObject
 		ID:      domain.TaskID(req.Id.String()),
 		Title:   req.Body.Title,
 		Done:    req.Body.Done,
-		Version: uint64(req.Body.Version),
+		Version: req.Body.Version,
 	})
 	switch {
 	case isValidationError(err):
@@ -165,7 +165,7 @@ func toAPI(t domain.Task) (api.Task, error) {
 		Id:        id,
 		Title:     t.Title.String(),
 		Done:      t.Done,
-		Version:   int64(t.Version),
+		Version:   t.Version,
 		CreatedAt: t.CreatedAt,
 		UpdatedAt: t.UpdatedAt,
 	}, nil
