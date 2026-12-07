@@ -14,9 +14,9 @@ jobs:
     name: backend (vet, lint, test -race)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -42,9 +42,9 @@ jobs:
     name: frontend (type-check, build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -73,14 +73,14 @@ jobs:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -102,7 +102,7 @@ jobs:
       group: deploy-azure
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build Docker image
         run: docker build -t "joon-app:${GITHUB_SHA}" -f deploy/Dockerfile .
@@ -149,7 +149,8 @@ jobs:
           AZURE_HOST: ${{ secrets.AZURE_HOST }}
           AZURE_USER: ${{ secrets.AZURE_USER || 'azureuser' }}
           IMAGE_TAG: ${{ github.sha }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN || 'todo.indonesiacentral.cloudapp.azure.com' }}
         run: |
           ssh -i ~/.ssh/azure_key -o StrictHostKeyChecking=accept-new \
             "$AZURE_USER@$AZURE_HOST" \
-            "IMAGE_TAG='$IMAGE_TAG' bash /tmp/remote-deploy.sh"
+            "IMAGE_TAG='$IMAGE_TAG' APP_DOMAIN='$APP_DOMAIN' bash /tmp/remote-deploy.sh"
