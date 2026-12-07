@@ -54,7 +54,7 @@ func Load() (Config, error) {
 		OTELEnabled:           envBool("OTEL_ENABLED", false),
 		OTELServiceName:       envString("OTEL_SERVICE_NAME", "joon"),
 		TelegramBotToken:      os.Getenv("TELEGRAM_BOT_TOKEN"),
-		TelegramBotUsername:   envString("TELEGRAM_BOT_USERNAME", ""),
+		TelegramBotUsername:   normalizeBotUsername(envString("TELEGRAM_BOT_USERNAME", "")),
 		AuthRequired:          envBool("AUTH_REQUIRED", true),
 		SessionTTL:            envDuration("SESSION_TTL", 720*time.Hour),
 		PublicBaseURL:         envString("PUBLIC_BASE_URL", ""),
@@ -91,6 +91,12 @@ func Load() (Config, error) {
 // When false, the application runs in the single-user (guest) mode.
 func (c Config) TelegramEnabled() bool {
 	return c.TelegramBotToken != ""
+}
+
+// normalizeBotUsername trims whitespace and a leading "@" so the value can be
+// used directly by the Telegram Login Widget and t.me deep links.
+func normalizeBotUsername(v string) string {
+	return strings.TrimPrefix(strings.TrimSpace(v), "@")
 }
 
 func envString(key, fallback string) string {

@@ -6,7 +6,9 @@
     authUrl: string
   }
 
-  let { botUsername, authUrl }: Props = $props()
+  let { botUsername: rawBotUsername, authUrl }: Props = $props()
+
+  const botUsername = $derived(rawBotUsername.trim().replace(/^@+/, ''))
 
   let container = $state<HTMLDivElement | undefined>(undefined)
 
