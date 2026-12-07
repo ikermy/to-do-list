@@ -113,6 +113,10 @@ components:
           maxLength: 500
         done:
           type: boolean
+        dueAt:
+          type: [string, 'null']
+          format: date-time
+          description: Optional deadline; a Telegram reminder fires when reached.
         version:
           type: integer
           format: int64
@@ -131,6 +135,10 @@ components:
           type: string
           minLength: 1
           maxLength: 500
+        dueAt:
+          type: [string, 'null']
+          format: date-time
+          description: Optional deadline; a Telegram reminder fires when reached.
     UpdateTaskRequest:
       type: object
       required: [version]

@@ -2,6 +2,7 @@ package command
 
 import (
 	"context"
+	"time"
 
 	"joon/internal/domain"
 )
@@ -22,6 +23,8 @@ func NewCreateTask(repo domain.TaskRepository, clock domain.Clock, ids domain.ID
 type CreateTaskCmd struct {
 	UserID domain.UserID
 	Title  string
+	// DueAt is an optional deadline; nil means the task has no reminder.
+	DueAt *time.Time
 }
 
 // Handle validates the title, constructs the aggregate and persists it.
@@ -32,6 +35,11 @@ func (h *CreateTask) Handle(ctx context.Context, cmd CreateTaskCmd) (domain.Task
 	}
 
 	now := h.clock.Now().UTC()
+	var dueAt *time.Time
+	if cmd.DueAt != nil {
+		normalized := cmd.DueAt.UTC()
+		dueAt = &normalized
+	}
 	task := domain.Task{
 		ID:        h.ids.NewID(),
 		UserID:    cmd.UserID,
@@ -40,6 +48,7 @@ func (h *CreateTask) Handle(ctx context.Context, cmd CreateTaskCmd) (domain.Task
 		Version:   0,
 		CreatedAt: now,
 		UpdatedAt: now,
+		DueAt:     dueAt,
 	}
 	if err := h.repo.Create(ctx, &task); err != nil {
 		return domain.Task{}, err

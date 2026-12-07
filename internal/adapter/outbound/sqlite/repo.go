@@ -22,12 +22,16 @@ func NewRepo(db *DB) *Repo {
 	return &Repo{writer: db.Writer, reader: db.Reader}
 }
 
-const taskColumns = "id, user_id, title, done, version, created_at, updated_at"
+const taskColumns = "id, user_id, title, done, version, created_at, updated_at, due_at"
+
+// dueTimeLayout is a fixed-width UTC layout so due_at values can be compared
+// lexicographically in SQL regardless of fractional-second precision.
+const dueTimeLayout = "2006-01-02T15:04:05.000000000Z"
 
 // Create inserts a new task for task.UserID.
 func (r *Repo) Create(ctx context.Context, task *domain.Task) error {
-	const q = `INSERT INTO tasks (id, user_id, title, done, version, created_at, updated_at)
-	           VALUES (?, ?, ?, ?, ?, ?, ?)`
+	const q = `INSERT INTO tasks (id, user_id, title, done, version, created_at, updated_at, due_at)
+	           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 	_, err := r.writer.ExecContext(ctx, q,
 		string(task.ID),
 		string(task.UserID),
@@ -36,6 +40,7 @@ func (r *Repo) Create(ctx context.Context, task *domain.Task) error {
 		task.Version,
 		formatTime(task.CreatedAt),
 		formatTime(task.UpdatedAt),
+		optionalDueTime(task.DueAt),
 	)
 	if err != nil {
 		return fmt.Errorf("insert task: %w", err)
@@ -158,10 +163,11 @@ type rowScanner interface {
 func scanTask(row rowScanner) (domain.Task, error) {
 	var (
 		id, userID, title, createdAt, updatedAt string
+		dueAt                                   sql.NullString
 		done                                    int
 		version                                 int64
 	)
-	if err := row.Scan(&id, &userID, &title, &done, &version, &createdAt, &updatedAt); err != nil {
+	if err := row.Scan(&id, &userID, &title, &done, &version, &createdAt, &updatedAt, &dueAt); err != nil {
 		return domain.Task{}, err
 	}
 
@@ -178,6 +184,15 @@ func scanTask(row rowScanner) (domain.Task, error) {
 		return domain.Task{}, fmt.Errorf("parse updated_at: %w", err)
 	}
 
+	var due *time.Time
+	if dueAt.Valid && dueAt.String != "" {
+		parsed, err := time.Parse(time.RFC3339Nano, dueAt.String)
+		if err != nil {
+			return domain.Task{}, fmt.Errorf("parse due_at: %w", err)
+		}
+		due = &parsed
+	}
+
 	return domain.Task{
 		ID:        domain.TaskID(id),
 		UserID:    domain.UserID(userID),
@@ -186,7 +201,77 @@ func scanTask(row rowScanner) (domain.Task, error) {
 		Version:   version,
 		CreatedAt: created,
 		UpdatedAt: updated,
+		DueAt:     due,
 	}, nil
+}
+
+// ListDueReminders returns pending reminders for tasks whose deadline has passed
+// and whose owner has notifications connected and enabled.
+func (r *Repo) ListDueReminders(ctx context.Context, now time.Time, limit int) ([]domain.DueReminder, error) {
+	const q = `SELECT t.id, t.user_id, t.title, t.due_at, u.telegram_chat_id
+	           FROM tasks t
+	           JOIN users u ON u.id = t.user_id
+	           WHERE t.done = 0
+	             AND t.due_at IS NOT NULL
+	             AND t.reminder_sent_at IS NULL
+	             AND t.due_at <= ?
+	             AND u.notifications_enabled = 1
+	             AND u.telegram_chat_id <> 0
+	           ORDER BY t.due_at ASC
+	           LIMIT ?`
+	rows, err := r.reader.QueryContext(ctx, q, now.UTC().Format(dueTimeLayout), limit)
+	if err != nil {
+		return nil, fmt.Errorf("query due reminders: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	reminders := make([]domain.DueReminder, 0)
+	for rows.Next() {
+		var (
+			id, userID, title, dueAt string
+			chatID                   int64
+		)
+		if err := rows.Scan(&id, &userID, &title, &dueAt, &chatID); err != nil {
+			return nil, fmt.Errorf("scan due reminder: %w", err)
+		}
+		titleVO, err := domain.NewTaskTitle(title)
+		if err != nil {
+			return nil, fmt.Errorf("corrupt task title %q: %w", title, err)
+		}
+		due, err := time.Parse(time.RFC3339Nano, dueAt)
+		if err != nil {
+			return nil, fmt.Errorf("parse due_at: %w", err)
+		}
+		reminders = append(reminders, domain.DueReminder{
+			TaskID: domain.TaskID(id),
+			UserID: domain.UserID(userID),
+			Title:  titleVO,
+			DueAt:  due,
+			ChatID: chatID,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate due reminders: %w", err)
+	}
+	return reminders, nil
+}
+
+// MarkReminderSent records a delivered reminder; repeated calls are no-ops.
+func (r *Repo) MarkReminderSent(ctx context.Context, id domain.TaskID, at time.Time) error {
+	_, err := r.writer.ExecContext(ctx,
+		`UPDATE tasks SET reminder_sent_at = ? WHERE id = ? AND reminder_sent_at IS NULL`,
+		formatTime(at), string(id))
+	if err != nil {
+		return fmt.Errorf("mark reminder sent: %w", err)
+	}
+	return nil
+}
+
+func optionalDueTime(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return t.UTC().Format(dueTimeLayout)
 }
 
 func formatTime(t time.Time) string {

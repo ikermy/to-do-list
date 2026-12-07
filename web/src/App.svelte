@@ -33,6 +33,8 @@
   const disconnectNotifications = useDisconnectNotifications()
 
   let filter = $state<Filter>('all')
+  let waitingForNotifications = $state(false)
+  let waitingTimeout: ReturnType<typeof setTimeout> | undefined
 
   const allTasks = $derived(tasksQuery.data ?? [])
 
@@ -78,10 +80,47 @@
       url.searchParams.delete('auth_error')
       window.history.replaceState({}, '', url.toString())
     }
+
+    // Mobile browsers don't always fire `focus` when returning from the
+    // Telegram app, so re-check auth state whenever the tab becomes visible.
+    function handleVisibility() {
+      if (document.visibilityState === 'visible') {
+        void meQuery.refetch()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => document.removeEventListener('visibilitychange', handleVisibility)
   })
 
-  function handleCreate(title: string) {
-    createTask.mutate(title)
+  function startWaitingForNotifications() {
+    waitingForNotifications = true
+    clearTimeout(waitingTimeout)
+    waitingTimeout = setTimeout(() => {
+      waitingForNotifications = false
+    }, 3 * 60_000)
+  }
+
+  // While the user confirms the bot in Telegram, poll /auth/me so the banner
+  // flips to "connected" on its own, without a manual page reload.
+  $effect(() => {
+    if (!waitingForNotifications) {
+      return
+    }
+    const id = setInterval(() => {
+      void meQuery.refetch()
+    }, 2500)
+    return () => clearInterval(id)
+  })
+
+  $effect(() => {
+    if (me?.notificationsConnected) {
+      waitingForNotifications = false
+      clearTimeout(waitingTimeout)
+    }
+  })
+
+  function handleCreate(title: string, dueAt?: string) {
+    createTask.mutate({ title, dueAt })
   }
 
   function handleToggle(task: Task) {
@@ -191,14 +230,25 @@
             Отключить
           </button>
         {:else}
-          <span>Включите напоминания о задачах в Telegram</span>
+          <span>
+            {waitingForNotifications
+              ? 'Ожидаем подтверждение в Telegram…'
+              : 'Включите напоминания о задачах в Telegram'}
+          </span>
           <button
             type="button"
             class="self-start rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50 sm:self-auto"
             disabled={connectNotifications.isPending}
-            onclick={() => connectNotifications.mutate()}
+            onclick={() =>
+              connectNotifications.mutate(undefined, {
+                onSuccess: startWaitingForNotifications,
+              })}
           >
-            Подключить уведомления
+            {connectNotifications.isPending
+              ? 'Открываем…'
+              : waitingForNotifications
+                ? 'Открыть Telegram ещё раз'
+                : 'Подключить уведомления'}
           </button>
         {/if}
       </div>

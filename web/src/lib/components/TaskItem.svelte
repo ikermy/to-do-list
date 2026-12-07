@@ -9,6 +9,19 @@
   }
 
   let { task, busy = false, ontoggle, ondelete }: Props = $props()
+
+  const due = $derived(task.dueAt ? new Date(task.dueAt) : undefined)
+  const dueLabel = $derived(
+    due && !Number.isNaN(due.getTime())
+      ? new Intl.DateTimeFormat('ru-RU', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(due)
+      : '',
+  )
+  const overdue = $derived(!!due && !task.done && due.getTime() < Date.now())
 </script>
 
 <li
@@ -23,14 +36,25 @@
     onchange={() => ontoggle(task)}
   />
 
-  <span
-    class="min-w-0 flex-1 truncate text-[15px] transition-colors {task.done
-      ? 'text-slate-400 line-through dark:text-slate-500'
-      : 'text-slate-800 dark:text-slate-100'}"
-    title={task.title}
-  >
-    {task.title}
-  </span>
+  <div class="min-w-0 flex-1">
+    <span
+      class="block truncate text-[15px] transition-colors {task.done
+        ? 'text-slate-400 line-through dark:text-slate-500'
+        : 'text-slate-800 dark:text-slate-100'}"
+      title={task.title}
+    >
+      {task.title}
+    </span>
+    {#if dueLabel}
+      <span
+        class="mt-0.5 block text-xs {overdue
+          ? 'font-medium text-rose-600 dark:text-rose-300'
+          : 'text-slate-400 dark:text-slate-500'}"
+      >
+        {overdue ? 'Просрочено · ' : 'Срок: '}{dueLabel}
+      </span>
+    {/if}
+  </div>
 
   <button
     type="button"

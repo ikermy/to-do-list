@@ -33,6 +33,26 @@ type TaskRepository interface {
 	Delete(ctx context.Context, userID UserID, id TaskID) error
 }
 
+// DueReminder is a task whose deadline has been reached and whose owner has
+// notifications enabled. It is the read model consumed by the reminder worker.
+type DueReminder struct {
+	TaskID TaskID
+	UserID UserID
+	Title  TaskTitle
+	DueAt  time.Time
+	ChatID int64
+}
+
+// ReminderRepository exposes the queries needed to deliver deadline reminders.
+// Kept separate from TaskRepository so the core can reason about delivery
+// independent of task persistence concerns.
+type ReminderRepository interface {
+	// ListDueReminders returns undelivered reminders due at or before now.
+	ListDueReminders(ctx context.Context, now time.Time, limit int) ([]DueReminder, error)
+	// MarkReminderSent records successful delivery so it is not repeated.
+	MarkReminderSent(ctx context.Context, id TaskID, at time.Time) error
+}
+
 // Clock abstracts time for deterministic testing.
 type Clock interface {
 	Now() time.Time

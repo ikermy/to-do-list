@@ -14,4 +14,6 @@ type Task struct {
 	Version   int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// DueAt is the optional deadline; reminders fire once it is reached.
+	DueAt *time.Time
 }

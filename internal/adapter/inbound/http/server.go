@@ -90,7 +90,11 @@ func (s *Server) CreateTask(ctx context.Context, req api.CreateTaskRequestObject
 		}, nil
 	}
 
-	task, err := s.create.Handle(ctx, command.CreateTaskCmd{UserID: actor, Title: req.Body.Title})
+	task, err := s.create.Handle(ctx, command.CreateTaskCmd{
+		UserID: actor,
+		Title:  req.Body.Title,
+		DueAt:  req.Body.DueAt,
+	})
 	if err != nil {
 		if isValidationError(err) {
 			return api.CreateTask400ApplicationProblemPlusJSONResponse{
@@ -194,6 +198,7 @@ func toAPI(t domain.Task) (api.Task, error) {
 		Id:        id,
 		Title:     t.Title.String(),
 		Done:      t.Done,
+		DueAt:     t.DueAt,
 		Version:   t.Version,
 		CreatedAt: t.CreatedAt,
 		UpdatedAt: t.UpdatedAt,

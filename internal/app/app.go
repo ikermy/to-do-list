@@ -19,6 +19,7 @@ import (
 	"joon/internal/platform/telemetry"
 	"joon/internal/usecase/command"
 	"joon/internal/usecase/query"
+	"joon/internal/usecase/reminder"
 	"joon/web"
 )
 
@@ -101,6 +102,11 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			}
 			cancel()
 		}
+
+		notifyDue := reminder.NewNotifyDue(
+			repo, bot, clock, logger, strings.TrimRight(cfg.PublicBaseURL, "/"),
+		)
+		go runReminderLoop(ctx, notifyDue, logger)
 	}
 
 	webFS, err := fs.Sub(web.Dist, "dist")
@@ -159,4 +165,28 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	logger.Info("http server stopped")
 	return nil
+}
+
+// runReminderLoop periodically scans for reached deadlines and delivers
+// Telegram reminders until the process context is cancelled.
+func runReminderLoop(ctx context.Context, notify *reminder.NotifyDue, logger *slog.Logger) {
+	const interval = 30 * time.Second
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		sent, err := notify.Handle(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			logger.Warn("reminder pass failed", "error", err)
+		case sent > 0:
+			logger.Info("task reminders sent", "count", sent)
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }

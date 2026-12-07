@@ -40,7 +40,9 @@ func (e TaskStatusFilter) Valid() bool {
 
 // CreateTaskRequest defines model for CreateTaskRequest.
 type CreateTaskRequest struct {
-	Title string `json:"title"`
+	// DueAt Optional deadline; a Telegram reminder fires when reached.
+	DueAt *time.Time `json:"dueAt"`
+	Title string     `json:"title"`
 }
 
 // Problem RFC 7807 problem details.
@@ -54,8 +56,11 @@ type Problem struct {
 
 // Task defines model for Task.
 type Task struct {
-	CreatedAt time.Time          `json:"createdAt"`
-	Done      bool               `json:"done"`
+	CreatedAt time.Time `json:"createdAt"`
+	Done      bool      `json:"done"`
+
+	// DueAt Optional deadline; a Telegram reminder fires when reached.
+	DueAt     *time.Time         `json:"dueAt"`
 	Id        openapi_types.UUID `json:"id"`
 	Title     string             `json:"title"`
 	UpdatedAt time.Time          `json:"updatedAt"`

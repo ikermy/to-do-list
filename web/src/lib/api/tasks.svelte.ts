@@ -46,9 +46,10 @@ export function useMeQuery() {
     () => ({
       queryKey: ['me'],
       queryFn: fetchMe,
-      staleTime: 60_000,
-      // Picks up the "connected" state when the user returns from Telegram.
-      refetchOnWindowFocus: true,
+      staleTime: 0,
+      // Always re-check when the user returns from Telegram (even right after
+      // the initial load), so the connection banner updates without a reload.
+      refetchOnWindowFocus: 'always',
     }),
     () => queryClient,
   )
@@ -101,12 +102,17 @@ export function useLogout() {
   )
 }
 
+export interface CreateTaskVariables {
+  title: string
+  dueAt?: string
+}
+
 export function useCreateTask() {
   return createMutation(
     () => ({
-      mutationFn: async (title: string): Promise<Task> => {
+      mutationFn: async (input: CreateTaskVariables): Promise<Task> => {
         const { data, error, response } = await api.POST('/api/v1/tasks', {
-          body: { title },
+          body: { title: input.title, dueAt: input.dueAt },
         })
         if (error) throw new ApiError(response.status, error)
         return data as Task

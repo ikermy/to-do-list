@@ -56,6 +56,11 @@ export interface components {
             id: string;
             title: string;
             done: boolean;
+            /**
+             * Format: date-time
+             * @description Optional deadline; a Telegram reminder fires when reached.
+             */
+            dueAt?: string | null;
             /** Format: int64 */
             version: number;
             /** Format: date-time */
@@ -65,6 +70,11 @@ export interface components {
         };
         CreateTaskRequest: {
             title: string;
+            /**
+             * Format: date-time
+             * @description Optional deadline; a Telegram reminder fires when reached.
+             */
+            dueAt?: string | null;
         };
         UpdateTaskRequest: {
             title?: string;
