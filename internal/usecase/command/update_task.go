@@ -20,6 +20,7 @@ func NewUpdateTask(repo domain.TaskRepository, clock domain.Clock) *UpdateTask {
 
 // UpdateTaskCmd carries optional fields; nil means "leave unchanged".
 type UpdateTaskCmd struct {
+	UserID  domain.UserID
 	ID      domain.TaskID
 	Title   *string
 	Done    *bool
@@ -29,7 +30,7 @@ type UpdateTaskCmd struct {
 // Handle loads the task, verifies the version precondition, applies the patch
 // and persists it with optimistic locking.
 func (h *UpdateTask) Handle(ctx context.Context, cmd UpdateTaskCmd) (domain.Task, error) {
-	task, err := h.repo.Get(ctx, cmd.ID)
+	task, err := h.repo.Get(ctx, cmd.UserID, cmd.ID)
 	if err != nil {
 		return domain.Task{}, err
 	}

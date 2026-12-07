@@ -32,7 +32,7 @@ func (r *fakeRepo) Create(_ context.Context, task *domain.Task) error {
 	return nil
 }
 
-func (r *fakeRepo) List(_ context.Context, _ domain.TaskFilter) ([]domain.Task, error) {
+func (r *fakeRepo) List(_ context.Context, _ domain.UserID, _ domain.TaskFilter) ([]domain.Task, error) {
 	out := make([]domain.Task, 0, len(r.tasks))
 	for _, t := range r.tasks {
 		out = append(out, t)
@@ -40,7 +40,7 @@ func (r *fakeRepo) List(_ context.Context, _ domain.TaskFilter) ([]domain.Task, 
 	return out, nil
 }
 
-func (r *fakeRepo) Get(_ context.Context, id domain.TaskID) (domain.Task, error) {
+func (r *fakeRepo) Get(_ context.Context, _ domain.UserID, id domain.TaskID) (domain.Task, error) {
 	if r.getErr != nil {
 		return domain.Task{}, r.getErr
 	}
@@ -62,7 +62,7 @@ func (r *fakeRepo) Update(_ context.Context, task *domain.Task) error {
 	return nil
 }
 
-func (r *fakeRepo) Delete(_ context.Context, id domain.TaskID) error {
+func (r *fakeRepo) Delete(_ context.Context, _ domain.UserID, id domain.TaskID) error {
 	if r.deleteErr != nil {
 		return r.deleteErr
 	}
@@ -101,7 +101,7 @@ func TestCreateTask_Handle(t *testing.T) {
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	handler := command.NewCreateTask(repo, fixedClock{t: now}, &seqIDs{})
 
-	task, err := handler.Handle(context.Background(), command.CreateTaskCmd{Title: "  Buy milk  "})
+	task, err := handler.Handle(context.Background(), command.CreateTaskCmd{UserID: "u1", Title: "  Buy milk  "})
 	if err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
@@ -110,6 +110,9 @@ func TestCreateTask_Handle(t *testing.T) {
 	}
 	if task.Done {
 		t.Fatal("new task must not be done")
+	}
+	if task.UserID != "u1" {
+		t.Fatalf("user = %q, want u1", task.UserID)
 	}
 	if task.Version != 0 {
 		t.Fatalf("version = %d, want 0", task.Version)
@@ -128,7 +131,7 @@ func TestCreateTask_InvalidTitle(t *testing.T) {
 	repo := newFakeRepo()
 	handler := command.NewCreateTask(repo, fixedClock{}, &seqIDs{})
 
-	_, err := handler.Handle(context.Background(), command.CreateTaskCmd{Title: "   "})
+	_, err := handler.Handle(context.Background(), command.CreateTaskCmd{UserID: "u1", Title: "   "})
 	if !errors.Is(err, domain.ErrTaskTitleEmpty) {
 		t.Fatalf("got %v, want ErrTaskTitleEmpty", err)
 	}
@@ -152,7 +155,7 @@ func TestUpdateTask_Toggle(t *testing.T) {
 	handler := command.NewUpdateTask(repo, fixedClock{t: time.Unix(100, 0).UTC()})
 
 	done := true
-	task, err := handler.Handle(context.Background(), command.UpdateTaskCmd{ID: "t1", Done: &done, Version: 3})
+	task, err := handler.Handle(context.Background(), command.UpdateTaskCmd{UserID: "u1", ID: "t1", Done: &done, Version: 3})
 	if err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
@@ -172,7 +175,7 @@ func TestUpdateTask_VersionConflict(t *testing.T) {
 	handler := command.NewUpdateTask(repo, fixedClock{})
 
 	done := true
-	_, err := handler.Handle(context.Background(), command.UpdateTaskCmd{ID: "t1", Done: &done, Version: 4})
+	_, err := handler.Handle(context.Background(), command.UpdateTaskCmd{UserID: "u1", ID: "t1", Done: &done, Version: 4})
 	if !errors.Is(err, domain.ErrVersionConflict) {
 		t.Fatalf("got %v, want ErrVersionConflict", err)
 	}
@@ -189,7 +192,7 @@ func TestUpdateTask_InvalidRename(t *testing.T) {
 	handler := command.NewUpdateTask(repo, fixedClock{})
 
 	bad := "   "
-	_, err := handler.Handle(context.Background(), command.UpdateTaskCmd{ID: "t1", Title: &bad, Version: 0})
+	_, err := handler.Handle(context.Background(), command.UpdateTaskCmd{UserID: "u1", ID: "t1", Title: &bad, Version: 0})
 	if !errors.Is(err, domain.ErrTaskTitleEmpty) {
 		t.Fatalf("got %v, want ErrTaskTitleEmpty", err)
 	}
@@ -202,13 +205,13 @@ func TestDeleteTask_Handle(t *testing.T) {
 	repo.tasks["t1"] = domain.Task{ID: "t1", Title: mustTitle(t)}
 	handler := command.NewDeleteTask(repo)
 
-	if err := handler.Handle(context.Background(), "t1"); err != nil {
+	if err := handler.Handle(context.Background(), "u1", "t1"); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
 	if repo.deleted != "t1" {
 		t.Fatal("task was not deleted")
 	}
-	if err := handler.Handle(context.Background(), "missing"); !errors.Is(err, domain.ErrTaskNotFound) {
+	if err := handler.Handle(context.Background(), "u1", "missing"); !errors.Is(err, domain.ErrTaskNotFound) {
 		t.Fatalf("got %v, want ErrTaskNotFound", err)
 	}
 }

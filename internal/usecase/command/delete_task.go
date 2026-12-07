@@ -17,6 +17,6 @@ func NewDeleteTask(repo domain.TaskRepository) *DeleteTask {
 }
 
 // Handle deletes the task, returning ErrTaskNotFound when absent.
-func (h *DeleteTask) Handle(ctx context.Context, id domain.TaskID) error {
-	return h.repo.Delete(ctx, id)
+func (h *DeleteTask) Handle(ctx context.Context, userID domain.UserID, id domain.TaskID) error {
+	return h.repo.Delete(ctx, userID, id)
 }

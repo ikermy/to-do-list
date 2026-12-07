@@ -22,14 +22,15 @@ func NewRepo(db *DB) *Repo {
 	return &Repo{writer: db.Writer, reader: db.Reader}
 }
 
-const taskColumns = "id, title, done, version, created_at, updated_at"
+const taskColumns = "id, user_id, title, done, version, created_at, updated_at"
 
-// Create inserts a new task.
+// Create inserts a new task for task.UserID.
 func (r *Repo) Create(ctx context.Context, task *domain.Task) error {
-	const q = `INSERT INTO tasks (id, title, done, version, created_at, updated_at)
-	           VALUES (?, ?, ?, ?, ?, ?)`
+	const q = `INSERT INTO tasks (id, user_id, title, done, version, created_at, updated_at)
+	           VALUES (?, ?, ?, ?, ?, ?, ?)`
 	_, err := r.writer.ExecContext(ctx, q,
 		string(task.ID),
+		string(task.UserID),
 		task.Title.String(),
 		boolToInt(task.Done),
 		task.Version,
@@ -42,18 +43,18 @@ func (r *Repo) Create(ctx context.Context, task *domain.Task) error {
 	return nil
 }
 
-// List returns tasks matching the filter, ordered by done then recency.
-func (r *Repo) List(ctx context.Context, filter domain.TaskFilter) ([]domain.Task, error) {
-	q := "SELECT " + taskColumns + " FROM tasks"
+// List returns the user's tasks matching the filter, ordered by done then recency.
+func (r *Repo) List(ctx context.Context, userID domain.UserID, filter domain.TaskFilter) ([]domain.Task, error) {
+	q := "SELECT " + taskColumns + " FROM tasks WHERE user_id = ?"
 	switch filter {
 	case domain.FilterActive:
-		q += " WHERE done = 0"
+		q += " AND done = 0"
 	case domain.FilterDone:
-		q += " WHERE done = 1"
+		q += " AND done = 1"
 	}
 	q += " ORDER BY done ASC, created_at DESC"
 
-	rows, err := r.reader.QueryContext(ctx, q)
+	rows, err := r.reader.QueryContext(ctx, q, string(userID))
 	if err != nil {
 		return nil, fmt.Errorf("query tasks: %w", err)
 	}
@@ -73,10 +74,10 @@ func (r *Repo) List(ctx context.Context, filter domain.TaskFilter) ([]domain.Tas
 	return tasks, nil
 }
 
-// Get returns a single task by id.
-func (r *Repo) Get(ctx context.Context, id domain.TaskID) (domain.Task, error) {
-	q := "SELECT " + taskColumns + " FROM tasks WHERE id = ?"
-	task, err := scanTask(r.reader.QueryRowContext(ctx, q, string(id)))
+// Get returns a single task that belongs to userID.
+func (r *Repo) Get(ctx context.Context, userID domain.UserID, id domain.TaskID) (domain.Task, error) {
+	q := "SELECT " + taskColumns + " FROM tasks WHERE id = ? AND user_id = ?"
+	task, err := scanTask(r.reader.QueryRowContext(ctx, q, string(id), string(userID)))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Task{}, domain.ErrTaskNotFound
@@ -86,16 +87,17 @@ func (r *Repo) Get(ctx context.Context, id domain.TaskID) (domain.Task, error) {
 	return task, nil
 }
 
-// Update persists changes with optimistic locking on the task version.
+// Update persists changes with optimistic locking, scoped to the task owner.
 func (r *Repo) Update(ctx context.Context, task *domain.Task) error {
 	const q = `UPDATE tasks
 	           SET title = ?, done = ?, version = version + 1, updated_at = ?
-	           WHERE id = ? AND version = ?`
+	           WHERE id = ? AND user_id = ? AND version = ?`
 	res, err := r.writer.ExecContext(ctx, q,
 		task.Title.String(),
 		boolToInt(task.Done),
 		formatTime(task.UpdatedAt),
 		string(task.ID),
+		string(task.UserID),
 		task.Version,
 	)
 	if err != nil {
@@ -106,7 +108,7 @@ func (r *Repo) Update(ctx context.Context, task *domain.Task) error {
 		return fmt.Errorf("rows affected: %w", err)
 	}
 	if affected == 0 {
-		exists, err := r.exists(ctx, task.ID)
+		exists, err := r.exists(ctx, task.UserID, task.ID)
 		if err != nil {
 			return err
 		}
@@ -119,9 +121,10 @@ func (r *Repo) Update(ctx context.Context, task *domain.Task) error {
 	return nil
 }
 
-// Delete removes a task by id.
-func (r *Repo) Delete(ctx context.Context, id domain.TaskID) error {
-	res, err := r.writer.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, string(id))
+// Delete removes a task owned by userID.
+func (r *Repo) Delete(ctx context.Context, userID domain.UserID, id domain.TaskID) error {
+	res, err := r.writer.ExecContext(ctx,
+		`DELETE FROM tasks WHERE id = ? AND user_id = ?`, string(id), string(userID))
 	if err != nil {
 		return fmt.Errorf("delete task: %w", err)
 	}
@@ -135,9 +138,10 @@ func (r *Repo) Delete(ctx context.Context, id domain.TaskID) error {
 	return nil
 }
 
-func (r *Repo) exists(ctx context.Context, id domain.TaskID) (bool, error) {
+func (r *Repo) exists(ctx context.Context, userID domain.UserID, id domain.TaskID) (bool, error) {
 	var one int
-	err := r.reader.QueryRowContext(ctx, `SELECT 1 FROM tasks WHERE id = ?`, string(id)).Scan(&one)
+	err := r.reader.QueryRowContext(ctx,
+		`SELECT 1 FROM tasks WHERE id = ? AND user_id = ?`, string(id), string(userID)).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -153,11 +157,11 @@ type rowScanner interface {
 
 func scanTask(row rowScanner) (domain.Task, error) {
 	var (
-		id, title, createdAt, updatedAt string
-		done                            int
-		version                         int64
+		id, userID, title, createdAt, updatedAt string
+		done                                    int
+		version                                 int64
 	)
-	if err := row.Scan(&id, &title, &done, &version, &createdAt, &updatedAt); err != nil {
+	if err := row.Scan(&id, &userID, &title, &done, &version, &createdAt, &updatedAt); err != nil {
 		return domain.Task{}, err
 	}
 
@@ -176,6 +180,7 @@ func scanTask(row rowScanner) (domain.Task, error) {
 
 	return domain.Task{
 		ID:        domain.TaskID(id),
+		UserID:    domain.UserID(userID),
 		Title:     titleVO,
 		Done:      done != 0,
 		Version:   version,

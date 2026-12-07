@@ -11,6 +11,8 @@
 
 ## Возможности
 
+- Вход через **Telegram Login Widget**; задачи **изолированы по пользователю**
+  (`user_id`), сессия — в HttpOnly-cookie.
 - Добавление задач (Enter / кнопка), тримминг и валидация на бэкенде и фронтенде.
 - Отметка выполнения с **оптимистичным обновлением** и откатом при ошибке.
 - Удаление задач с оптимистичным удалением и откатом.
@@ -30,6 +32,7 @@
 | Хранилище | SQLite (`modernc.org/sqlite`, pure-Go), WAL, раздельные writer/reader пулы, optimistic locking, `goose`-миграции |
 | Контракт | **OpenAPI 3.1** → `oapi-codegen` (strict-server) + `openapi-typescript`/`openapi-fetch` |
 | Frontend | **Svelte 5 (runes)**, TypeScript strict, Vite, **TanStack Query**, Tailwind CSS v4 |
+| Аутентификация | **Telegram Login Widget** (проверка HMAC-SHA256 по bot token), серверные сессии, HttpOnly/Secure cookie, изоляция задач по `user_id` |
 | Наблюдаемость | `slog` + `request_id`, OpenTelemetry (`otelhttp`), Prometheus `/metrics`, `/healthz`, `/readyz` |
 | Безопасность | CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, таймауты, `MaxBytesReader` |
 
@@ -80,18 +83,36 @@
 | `POST` | `/api/v1/tasks` | Создать `{title}` | 201 |
 | `PATCH` | `/api/v1/tasks/{id}` | Toggle/rename `{title?, done?, version}` | 200 |
 | `DELETE` | `/api/v1/tasks/{id}` | Удалить | 204 |
+| `GET` | `/api/v1/auth/telegram` | Callback Telegram Login Widget | 302 |
+| `GET` | `/api/v1/auth/me` | Текущий статус входа | 200 |
+| `POST` | `/api/v1/auth/logout` | Выход (удаление сессии) | 204 |
 | `GET` | `/healthz` | Liveness | 200 |
 | `GET` | `/readyz` | Readiness (ping БД) | 200 / 503 |
 | `GET` | `/metrics` | Prometheus-метрики | 200 |
 
-Ошибки — RFC 7807: `400` (валидация), `404` (не найдено), `409` (конфликт версий),
-`413` (тело слишком большое), `500`.
+Ошибки — RFC 7807: `400` (валидация), `401` (нужен вход), `404` (не найдено),
+`409` (конфликт версий), `413` (тело слишком большое), `500`.
 
 ```jsonc
 // 409 Conflict
 { "type": "conflict", "title": "Conflict", "status": 409,
   "detail": "task was modified concurrently", "request_id": "..." }
 ```
+
+---
+
+## Аутентификация (Telegram Login Widget)
+
+- Фронтенд рендерит официальный виджет (`TelegramLogin.svelte`) с
+  `data-auth-url=/api/v1/auth/telegram`; username бота приходит из `/api/v1/auth/me`.
+- Backend проверяет подпись **HMAC-SHA256** (`secret = SHA256(bot_token)`),
+  свежесть `auth_date` (≤ 1 часа), делает upsert пользователя по `telegram_id`,
+  создаёт серверную сессию и ставит cookie `session`
+  (`HttpOnly`, `Secure` при HTTPS, `SameSite=Lax`), затем редиректит на `/`.
+- Задачи фильтруются по `user_id`; чужой id → `404` (без утечки существования).
+- Без `TELEGRAM_BOT_TOKEN` — **гостевой режим** (единый пользователь `guest`),
+  виджет не показывается.
+- CSP разрешает `https://telegram.org` (скрипт) и `https://oauth.telegram.org` (iframe).
 
 ---
 
@@ -177,6 +198,7 @@ go build -o bin/app ./cmd/app
 | `TELEGRAM_BOT_TOKEN` | токен бота (из `.env`); включает Telegram-auth | — |
 | `TELEGRAM_BOT_USERNAME` | username бота для виджета | — |
 | `AUTH_REQUIRED` | требовать вход при заданном токене | `true` |
+| `SESSION_TTL` | время жизни сессии | `720h` |
 | `ENV_FILE` | путь к `.env` | `.env` |
 
 `.env` подхватывается при старте и **не переопределяет** уже заданные env-переменные;
@@ -302,10 +324,13 @@ gh secret set AZURE_HOST --body "<PUBLIC_IP>"
 
 ---
 
-## Не настроено (за рамками итерации)
+## Ограничения
 
-- **Telegram Login Widget** — загрузка токена и конфиг готовы, сам вход спроектирован
-  во внутреннем дизайн-документе (вне репозитория), но ещё не реализован.
+- Вход только через **Telegram**; других провайдеров (email/OAuth) нет.
+- CSRF-защита опирается на `SameSite=Lax` + `HttpOnly`/`Secure` cookie; отдельного
+  CSRF-токена нет.
+- Нет rate limiting на auth-эндпоинты.
+- Гостевой режим (без токена) — один общий список без логина.
 
 ---
 

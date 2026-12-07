@@ -1,21 +1,32 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import type { Task } from './lib/api/client'
   import {
     useCreateTask,
     useDeleteTask,
+    useLogout,
+    useMeQuery,
     useTasksQuery,
     useToggleTask,
   } from './lib/api/tasks.svelte'
   import FilterTabs from './lib/components/FilterTabs.svelte'
   import TaskComposer from './lib/components/TaskComposer.svelte'
   import TaskList from './lib/components/TaskList.svelte'
+  import TelegramLogin from './lib/components/TelegramLogin.svelte'
   import Toasts from './lib/components/Toasts.svelte'
+  import { pushToast } from './lib/toast.svelte'
   import type { Counts, Filter } from './lib/types'
 
-  const tasksQuery = useTasksQuery()
+  const meQuery = useMeQuery()
+  const me = $derived(meQuery.data)
+  const authenticated = $derived(me?.authenticated === true)
+  const requiresLogin = $derived(!!me && me.authEnabled && !me.authenticated)
+
+  const tasksQuery = useTasksQuery(() => authenticated)
   const createTask = useCreateTask()
   const toggleTask = useToggleTask()
   const deleteTask = useDeleteTask()
+  const logoutMutation = useLogout()
 
   let filter = $state<Filter>('all')
 
@@ -46,6 +57,25 @@
     return ids
   })
 
+  const authUrl = $derived(
+    typeof window === 'undefined'
+      ? '/api/v1/auth/telegram'
+      : `${window.location.origin}/api/v1/auth/telegram`,
+  )
+
+  const displayName = $derived(
+    me?.user?.firstName || me?.user?.username || 'Профиль',
+  )
+
+  onMount(() => {
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('auth_error')) {
+      pushToast('Не удалось войти через Telegram. Попробуйте ещё раз.')
+      url.searchParams.delete('auth_error')
+      window.history.replaceState({}, '', url.toString())
+    }
+  })
+
   function handleCreate(title: string) {
     createTask.mutate(title)
   }
@@ -59,67 +89,128 @@
   }
 </script>
 
-<main class="mx-auto flex min-h-screen w-full max-w-2xl flex-col px-4 py-10 sm:py-16">
-  <header class="mb-8">
-    <div class="flex items-end justify-between gap-4">
-      <div>
-        <h1 class="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-          Список задач
-        </h1>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          {counts.active}
-          активных · {counts.done}
-          выполнено
-        </p>
-      </div>
-      <span
-        class="rounded-full bg-indigo-600/10 px-3 py-1 text-xs font-medium text-indigo-600 dark:bg-indigo-400/10 dark:text-indigo-300"
+{#if meQuery.isPending}
+  <main class="flex min-h-screen items-center justify-center px-4">
+    <div
+      class="h-9 w-9 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent"
+      aria-label="Загрузка"
+    ></div>
+  </main>
+{:else if meQuery.isError}
+  <main class="flex min-h-screen items-center justify-center px-4">
+    <div
+      class="flex max-w-sm flex-col items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 px-6 py-8 text-center dark:border-rose-900 dark:bg-rose-950/40"
+    >
+      <p class="text-sm text-rose-700 dark:text-rose-200">
+        Не удалось определить статус входа
+      </p>
+      <button
+        type="button"
+        class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-rose-500"
+        onclick={() => meQuery.refetch()}
       >
-        Go · Svelte 5
-      </span>
+        Повторить
+      </button>
     </div>
-  </header>
-
-  <section
-    class="rounded-2xl border border-slate-200/80 bg-white/70 p-4 shadow-xl shadow-slate-200/40 backdrop-blur sm:p-6 dark:border-slate-800 dark:bg-slate-900/60 dark:shadow-black/20"
-  >
-    <TaskComposer onadd={handleCreate} disabled={createTask.isPending} />
-
-    <div class="mt-4">
-      <FilterTabs value={filter} {counts} onchange={(next) => (filter = next)} />
+  </main>
+{:else if requiresLogin}
+  <main class="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-4 py-10">
+    <div
+      class="w-full rounded-2xl border border-slate-200/80 bg-white/80 p-8 text-center shadow-xl shadow-slate-200/40 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-black/20"
+    >
+      <h1 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+        Список задач
+      </h1>
+      <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
+        Войдите через Telegram, чтобы продолжить
+      </p>
+      <div class="mt-6">
+        <TelegramLogin botUsername={me?.telegramBotUsername ?? ''} {authUrl} />
+      </div>
+      <p class="mt-6 text-xs text-slate-400 dark:text-slate-500">
+        Задачи привязаны к вашему Telegram-аккаунту
+      </p>
     </div>
-
-    <div class="mt-4">
-      {#if tasksQuery.isError}
-        <div
-          class="flex flex-col items-center gap-3 rounded-xl border border-rose-200 bg-rose-50/70 px-6 py-8 text-center dark:border-rose-900 dark:bg-rose-950/40"
-        >
-          <p class="text-sm text-rose-700 dark:text-rose-200">
-            Не удалось загрузить задачи
+  </main>
+{:else}
+  <main class="mx-auto flex min-h-screen w-full max-w-2xl flex-col px-4 py-10 sm:py-16">
+    <header class="mb-8">
+      <div class="flex items-end justify-between gap-4">
+        <div>
+          <h1 class="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Список задач
+          </h1>
+          <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            {counts.active}
+            активных · {counts.done}
+            выполнено
           </p>
-          <button
-            type="button"
-            class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-rose-500"
-            onclick={() => tasksQuery.refetch()}
-          >
-            Повторить
-          </button>
         </div>
-      {:else}
-        <TaskList
-          tasks={visibleTasks}
-          {busyIds}
-          loading={tasksQuery.isPending}
-          ontoggle={handleToggle}
-          ondelete={handleDelete}
-        />
-      {/if}
-    </div>
-  </section>
+        {#if me?.authEnabled && me.user}
+          <div class="flex items-center gap-2">
+            <span class="max-w-[10rem] truncate text-sm font-medium text-slate-600 dark:text-slate-300">
+              {displayName}
+            </span>
+            <button
+              type="button"
+              class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-rose-300 hover:text-rose-600 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:border-rose-800 dark:hover:text-rose-300"
+              disabled={logoutMutation.isPending}
+              onclick={() => logoutMutation.mutate()}
+            >
+              Выйти
+            </button>
+          </div>
+        {:else}
+          <span
+            class="rounded-full bg-indigo-600/10 px-3 py-1 text-xs font-medium text-indigo-600 dark:bg-indigo-400/10 dark:text-indigo-300"
+          >
+            Go · Svelte 5
+          </span>
+        {/if}
+      </div>
+    </header>
 
-  <footer class="mt-6 text-center text-xs text-slate-400 dark:text-slate-600">
-    Optimistic UI · TanStack Query · Clean Architecture
-  </footer>
-</main>
+    <section
+      class="rounded-2xl border border-slate-200/80 bg-white/70 p-4 shadow-xl shadow-slate-200/40 backdrop-blur sm:p-6 dark:border-slate-800 dark:bg-slate-900/60 dark:shadow-black/20"
+    >
+      <TaskComposer onadd={handleCreate} disabled={createTask.isPending} />
+
+      <div class="mt-4">
+        <FilterTabs value={filter} {counts} onchange={(next) => (filter = next)} />
+      </div>
+
+      <div class="mt-4">
+        {#if tasksQuery.isError}
+          <div
+            class="flex flex-col items-center gap-3 rounded-xl border border-rose-200 bg-rose-50/70 px-6 py-8 text-center dark:border-rose-900 dark:bg-rose-950/40"
+          >
+            <p class="text-sm text-rose-700 dark:text-rose-200">
+              Не удалось загрузить задачи
+            </p>
+            <button
+              type="button"
+              class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-rose-500"
+              onclick={() => tasksQuery.refetch()}
+            >
+              Повторить
+            </button>
+          </div>
+        {:else}
+          <TaskList
+            tasks={visibleTasks}
+            {busyIds}
+            loading={tasksQuery.isPending}
+            ontoggle={handleToggle}
+            ondelete={handleDelete}
+          />
+        {/if}
+      </div>
+    </section>
+
+    <footer class="mt-6 text-center text-xs text-slate-400 dark:text-slate-600">
+      Optimistic UI · TanStack Query · Clean Architecture
+    </footer>
+  </main>
+{/if}
 
 <Toasts />

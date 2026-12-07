@@ -36,6 +36,13 @@ func NewServer(
 
 // ListTasks handles GET /api/v1/tasks.
 func (s *Server) ListTasks(ctx context.Context, req api.ListTasksRequestObject) (api.ListTasksResponseObject, error) {
+	actor, ok := ActorFrom(ctx)
+	if !ok {
+		return api.ListTasks401ApplicationProblemPlusJSONResponse{
+			UnauthorizedApplicationProblemPlusJSONResponse: unauthorizedProblem(ctx),
+		}, nil
+	}
+
 	filter := domain.FilterAll
 	if req.Params.Status != nil {
 		switch *req.Params.Status {
@@ -52,7 +59,7 @@ func (s *Server) ListTasks(ctx context.Context, req api.ListTasksRequestObject) 
 		}
 	}
 
-	tasks, err := s.list.Handle(ctx, filter)
+	tasks, err := s.list.Handle(ctx, actor, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -70,13 +77,20 @@ func (s *Server) ListTasks(ctx context.Context, req api.ListTasksRequestObject) 
 
 // CreateTask handles POST /api/v1/tasks.
 func (s *Server) CreateTask(ctx context.Context, req api.CreateTaskRequestObject) (api.CreateTaskResponseObject, error) {
+	actor, ok := ActorFrom(ctx)
+	if !ok {
+		return api.CreateTask401ApplicationProblemPlusJSONResponse{
+			UnauthorizedApplicationProblemPlusJSONResponse: unauthorizedProblem(ctx),
+		}, nil
+	}
+
 	if req.Body == nil {
 		return api.CreateTask400ApplicationProblemPlusJSONResponse{
 			BadRequestApplicationProblemPlusJSONResponse: badRequest(ctx, "request body is required"),
 		}, nil
 	}
 
-	task, err := s.create.Handle(ctx, command.CreateTaskCmd{Title: req.Body.Title})
+	task, err := s.create.Handle(ctx, command.CreateTaskCmd{UserID: actor, Title: req.Body.Title})
 	if err != nil {
 		if isValidationError(err) {
 			return api.CreateTask400ApplicationProblemPlusJSONResponse{
@@ -95,6 +109,13 @@ func (s *Server) CreateTask(ctx context.Context, req api.CreateTaskRequestObject
 
 // UpdateTask handles PATCH /api/v1/tasks/{id}.
 func (s *Server) UpdateTask(ctx context.Context, req api.UpdateTaskRequestObject) (api.UpdateTaskResponseObject, error) {
+	actor, ok := ActorFrom(ctx)
+	if !ok {
+		return api.UpdateTask401ApplicationProblemPlusJSONResponse{
+			UnauthorizedApplicationProblemPlusJSONResponse: unauthorizedProblem(ctx),
+		}, nil
+	}
+
 	if req.Body == nil {
 		return api.UpdateTask400ApplicationProblemPlusJSONResponse{
 			BadRequestApplicationProblemPlusJSONResponse: badRequest(ctx, "request body is required"),
@@ -107,6 +128,7 @@ func (s *Server) UpdateTask(ctx context.Context, req api.UpdateTaskRequestObject
 	}
 
 	task, err := s.update.Handle(ctx, command.UpdateTaskCmd{
+		UserID:  actor,
 		ID:      domain.TaskID(req.Id.String()),
 		Title:   req.Body.Title,
 		Done:    req.Body.Done,
@@ -138,7 +160,14 @@ func (s *Server) UpdateTask(ctx context.Context, req api.UpdateTaskRequestObject
 
 // DeleteTask handles DELETE /api/v1/tasks/{id}.
 func (s *Server) DeleteTask(ctx context.Context, req api.DeleteTaskRequestObject) (api.DeleteTaskResponseObject, error) {
-	err := s.del.Handle(ctx, domain.TaskID(req.Id.String()))
+	actor, ok := ActorFrom(ctx)
+	if !ok {
+		return api.DeleteTask401ApplicationProblemPlusJSONResponse{
+			UnauthorizedApplicationProblemPlusJSONResponse: unauthorizedProblem(ctx),
+		}, nil
+	}
+
+	err := s.del.Handle(ctx, actor, domain.TaskID(req.Id.String()))
 	if errors.Is(err, domain.ErrTaskNotFound) {
 		return api.DeleteTask404ApplicationProblemPlusJSONResponse{
 			NotFoundApplicationProblemPlusJSONResponse: notFoundProblem(ctx, "task not found"),

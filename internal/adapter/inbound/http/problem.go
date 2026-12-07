@@ -40,6 +40,12 @@ func conflictProblem(ctx context.Context, detail string) api.ConflictApplication
 	)
 }
 
+func unauthorizedProblem(ctx context.Context) api.UnauthorizedApplicationProblemPlusJSONResponse {
+	return api.UnauthorizedApplicationProblemPlusJSONResponse(
+		newProblem(ctx, http.StatusUnauthorized, "unauthenticated", "Authentication required", "login required"),
+	)
+}
+
 // writeProblem serializes a problem detail with the correct media type.
 func writeProblem(w http.ResponseWriter, p api.Problem) {
 	w.Header().Set("Content-Type", "application/problem+json")

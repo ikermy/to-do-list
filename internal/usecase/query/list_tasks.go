@@ -17,7 +17,7 @@ func NewListTasks(repo domain.TaskRepository) *ListTasks {
 	return &ListTasks{repo: repo}
 }
 
-// Handle returns tasks matching the given filter.
-func (h *ListTasks) Handle(ctx context.Context, filter domain.TaskFilter) ([]domain.Task, error) {
-	return h.repo.List(ctx, filter)
+// Handle returns the user's tasks matching the given filter.
+func (h *ListTasks) Handle(ctx context.Context, userID domain.UserID, filter domain.TaskFilter) ([]domain.Task, error) {
+	return h.repo.List(ctx, userID, filter)
 }

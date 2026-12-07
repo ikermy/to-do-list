@@ -13,7 +13,7 @@ import (
 	"joon/internal/domain"
 )
 
-func newTestRepo(t *testing.T) *sqlite.Repo {
+func newTestDB(t *testing.T) *sqlite.DB {
 	t.Helper()
 
 	db, err := sqlite.Open(filepath.Join(t.TempDir(), "test.db"), 4)
@@ -28,7 +28,12 @@ func newTestRepo(t *testing.T) *sqlite.Repo {
 	if err := sqlite.Migrate(context.Background(), db.Writer); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	return sqlite.NewRepo(db)
+	return db
+}
+
+func newTestRepo(t *testing.T) *sqlite.Repo {
+	t.Helper()
+	return sqlite.NewRepo(newTestDB(t))
 }
 
 func newTask(t *testing.T, id, title string) *domain.Task {
@@ -38,7 +43,13 @@ func newTask(t *testing.T, id, title string) *domain.Task {
 		t.Fatalf("title: %v", err)
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
-	return &domain.Task{ID: domain.TaskID(id), Title: titleVO, CreatedAt: now, UpdatedAt: now}
+	return &domain.Task{
+		ID:        domain.TaskID(id),
+		UserID:    domain.GuestUserID,
+		Title:     titleVO,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
 }
 
 func TestRepo_CRUD(t *testing.T) {
@@ -50,7 +61,7 @@ func TestRepo_CRUD(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 
-	got, err := repo.Get(ctx, "t1")
+	got, err := repo.Get(ctx, domain.GuestUserID, "t1")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -67,18 +78,18 @@ func TestRepo_CRUD(t *testing.T) {
 		t.Fatalf("create second: %v", err)
 	}
 
-	all, err := repo.List(ctx, domain.FilterAll)
+	all, err := repo.List(ctx, domain.GuestUserID, domain.FilterAll)
 	if err != nil {
 		t.Fatalf("list all: %v", err)
 	}
 	if len(all) != 2 {
 		t.Fatalf("all = %d, want 2", len(all))
 	}
-	active, _ := repo.List(ctx, domain.FilterActive)
+	active, _ := repo.List(ctx, domain.GuestUserID, domain.FilterActive)
 	if len(active) != 1 || active[0].ID != "t1" {
 		t.Fatalf("active = %+v", active)
 	}
-	done, _ := repo.List(ctx, domain.FilterDone)
+	done, _ := repo.List(ctx, domain.GuestUserID, domain.FilterDone)
 	if len(done) != 1 || done[0].ID != "t2" {
 		t.Fatalf("done = %+v", done)
 	}
@@ -91,18 +102,18 @@ func TestRepo_CRUD(t *testing.T) {
 	if got.Version != 1 {
 		t.Fatalf("version after update = %d, want 1", got.Version)
 	}
-	reloaded, _ := repo.Get(ctx, "t1")
+	reloaded, _ := repo.Get(ctx, domain.GuestUserID, "t1")
 	if !reloaded.Done {
 		t.Fatal("task should be done after update")
 	}
 
-	if err := repo.Delete(ctx, "t1"); err != nil {
+	if err := repo.Delete(ctx, domain.GuestUserID, "t1"); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	if _, err := repo.Get(ctx, "t1"); !errors.Is(err, domain.ErrTaskNotFound) {
+	if _, err := repo.Get(ctx, domain.GuestUserID, "t1"); !errors.Is(err, domain.ErrTaskNotFound) {
 		t.Fatalf("get after delete = %v, want ErrTaskNotFound", err)
 	}
-	if err := repo.Delete(ctx, "t1"); !errors.Is(err, domain.ErrTaskNotFound) {
+	if err := repo.Delete(ctx, domain.GuestUserID, "t1"); !errors.Is(err, domain.ErrTaskNotFound) {
 		t.Fatalf("second delete = %v, want ErrTaskNotFound", err)
 	}
 }
@@ -116,8 +127,8 @@ func TestRepo_OptimisticLock(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 
-	first, _ := repo.Get(ctx, "t1")
-	second, _ := repo.Get(ctx, "t1")
+	first, _ := repo.Get(ctx, domain.GuestUserID, "t1")
+	second, _ := repo.Get(ctx, domain.GuestUserID, "t1")
 
 	if err := repo.Update(ctx, &first); err != nil {
 		t.Fatalf("first update: %v", err)
@@ -153,7 +164,7 @@ func TestRepo_ConcurrentCreates(t *testing.T) {
 		t.Errorf("concurrent create: %v", err)
 	}
 
-	all, err := repo.List(ctx, domain.FilterAll)
+	all, err := repo.List(ctx, domain.GuestUserID, domain.FilterAll)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -189,11 +200,104 @@ func TestRepo_PersistsAcrossReopen(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = second.Close() })
 
-	got, err := sqlite.NewRepo(second).Get(ctx, "persist-1")
+	got, err := sqlite.NewRepo(second).Get(ctx, domain.GuestUserID, "persist-1")
 	if err != nil {
 		t.Fatalf("get after reopen: %v", err)
 	}
 	if got.Title.String() != "Survives restart" || !got.Done {
 		t.Fatalf("unexpected task after reopen: %+v", got)
+	}
+}
+
+func TestRepo_IsolatesUsers(t *testing.T) {
+	db := newTestDB(t)
+	repo := sqlite.NewRepo(db)
+	auth := sqlite.NewAuthRepo(db)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+
+	alice, err := auth.UpsertTelegramUser(ctx, &domain.User{ID: "u-alice", TelegramID: 1001, FirstName: "Alice", CreatedAt: now})
+	if err != nil {
+		t.Fatalf("upsert alice: %v", err)
+	}
+	bob, err := auth.UpsertTelegramUser(ctx, &domain.User{ID: "u-bob", TelegramID: 1002, FirstName: "Bob", CreatedAt: now})
+	if err != nil {
+		t.Fatalf("upsert bob: %v", err)
+	}
+
+	task := newTask(t, "t-alice", "Alice task")
+	task.UserID = alice.ID
+	if err := repo.Create(ctx, task); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	if _, err := repo.Get(ctx, bob.ID, "t-alice"); !errors.Is(err, domain.ErrTaskNotFound) {
+		t.Fatalf("bob get = %v, want ErrTaskNotFound", err)
+	}
+	list, err := repo.List(ctx, bob.ID, domain.FilterAll)
+	if err != nil {
+		t.Fatalf("bob list: %v", err)
+	}
+	if len(list) != 0 {
+		t.Fatalf("bob sees %d tasks, want 0", len(list))
+	}
+	if err := repo.Delete(ctx, bob.ID, "t-alice"); !errors.Is(err, domain.ErrTaskNotFound) {
+		t.Fatalf("bob delete = %v, want ErrTaskNotFound", err)
+	}
+
+	cross := *task
+	cross.UserID = bob.ID
+	cross.Done = true
+	if err := repo.Update(ctx, &cross); !errors.Is(err, domain.ErrTaskNotFound) {
+		t.Fatalf("bob update = %v, want ErrTaskNotFound", err)
+	}
+
+	got, err := repo.Get(ctx, alice.ID, "t-alice")
+	if err != nil {
+		t.Fatalf("alice get: %v", err)
+	}
+	if got.Done {
+		t.Fatal("alice's task must be unchanged")
+	}
+}
+
+func TestAuthRepo_UpsertAndSession(t *testing.T) {
+	db := newTestDB(t)
+	auth := sqlite.NewAuthRepo(db)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+
+	first, err := auth.UpsertTelegramUser(ctx, &domain.User{ID: "u1", TelegramID: 42, FirstName: "Old", CreatedAt: now})
+	if err != nil {
+		t.Fatalf("first upsert: %v", err)
+	}
+	second, err := auth.UpsertTelegramUser(ctx, &domain.User{ID: "ignored", TelegramID: 42, FirstName: "New", CreatedAt: now})
+	if err != nil {
+		t.Fatalf("second upsert: %v", err)
+	}
+	if second.ID != first.ID {
+		t.Fatalf("upsert changed id: %q -> %q", first.ID, second.ID)
+	}
+	if second.FirstName != "New" {
+		t.Fatalf("profile not updated: %q", second.FirstName)
+	}
+
+	session := &domain.Session{ID: "sess-1", UserID: first.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now}
+	if err := auth.Create(ctx, session); err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	got, err := auth.Get(ctx, "sess-1")
+	if err != nil {
+		t.Fatalf("get session: %v", err)
+	}
+	if got.UserID != first.ID {
+		t.Fatalf("session user = %q", got.UserID)
+	}
+
+	if err := auth.Delete(ctx, "sess-1"); err != nil {
+		t.Fatalf("delete session: %v", err)
+	}
+	if _, err := auth.Get(ctx, "sess-1"); !errors.Is(err, domain.ErrUnauthenticated) {
+		t.Fatalf("get deleted session = %v, want ErrUnauthenticated", err)
 	}
 }

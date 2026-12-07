@@ -2,6 +2,7 @@ import { createMutation, createQuery } from '@tanstack/svelte-query'
 import { queryClient } from '../query-client'
 import { pushToast } from '../toast.svelte'
 import { api, ApiError, type Task } from './client'
+import { fetchMe, logout as logoutRequest, type MeResponse } from './auth'
 
 const TASKS_KEY = ['tasks', 'all'] as const
 
@@ -16,7 +17,7 @@ function errorMessage(err: unknown): string {
 }
 
 /** Loads all tasks; filtering happens client-side for instant UX. */
-export function useTasksQuery() {
+export function useTasksQuery(enabled: () => boolean = () => true) {
   return createQuery(
     () => ({
       queryKey: TASKS_KEY,
@@ -27,6 +28,38 @@ export function useTasksQuery() {
         if (error) throw new ApiError(response.status, error)
         return data ?? []
       },
+      enabled: enabled(),
+    }),
+    () => queryClient,
+  )
+}
+
+/** Current authentication state (Telegram login or guest mode). */
+export function useMeQuery() {
+  return createQuery(
+    () => ({
+      queryKey: ['me'],
+      queryFn: fetchMe,
+      staleTime: 60_000,
+    }),
+    () => queryClient,
+  )
+}
+
+export function useLogout() {
+  return createMutation(
+    () => ({
+      mutationFn: logoutRequest,
+      onSuccess: () => {
+        const current = queryClient.getQueryData<MeResponse>(['me'])
+        queryClient.setQueryData<MeResponse>(['me'], {
+          authEnabled: current?.authEnabled ?? true,
+          authenticated: false,
+          telegramBotUsername: current?.telegramBotUsername,
+        })
+        queryClient.removeQueries({ queryKey: ['tasks'] })
+      },
+      onError: (err) => pushToast(errorMessage(err)),
     }),
     () => queryClient,
   )

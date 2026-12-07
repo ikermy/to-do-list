@@ -48,8 +48,15 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 
 	repo := sqlite.NewRepo(db)
+	authRepo := sqlite.NewAuthRepo(db)
 	clock := system.Clock{}
 	ids := system.UUIDGenerator{}
+
+	if err := authRepo.DeleteExpired(ctx, time.Now()); err != nil {
+		logger.Warn("cleanup expired sessions", "error", err)
+	}
+
+	authEnabled := cfg.TelegramEnabled()
 
 	listQuery := query.NewListTasks(repo)
 	createCmd := command.NewCreateTask(repo, clock, ids)
@@ -57,6 +64,12 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	deleteCmd := command.NewDeleteTask(repo)
 
 	server := httpadapter.NewServer(listQuery, createCmd, updateCmd, deleteCmd)
+	authHandler := httpadapter.NewAuthHandler(
+		authRepo, authRepo,
+		cfg.TelegramBotToken, cfg.TelegramBotUsername,
+		cfg.SessionTTL, authEnabled, logger,
+	)
+	logger.Info("telegram auth", "enabled", authEnabled)
 
 	webFS, err := fs.Sub(web.Dist, "dist")
 	if err != nil {
@@ -64,9 +77,12 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 
 	handler := httpadapter.NewRouter(httpadapter.RouterConfig{
-		Server: server,
-		Logger: logger,
-		WebFS:  webFS,
+		Server:      server,
+		Auth:        authHandler,
+		Sessions:    authRepo,
+		AuthEnabled: authEnabled,
+		Logger:      logger,
+		WebFS:       webFS,
 		Ready: func(ctx context.Context) error {
 			return db.Reader.PingContext(ctx)
 		},

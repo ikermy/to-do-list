@@ -20,7 +20,8 @@ func NewCreateTask(repo domain.TaskRepository, clock domain.Clock, ids domain.ID
 
 // CreateTaskCmd is the input for creating a task.
 type CreateTaskCmd struct {
-	Title string
+	UserID domain.UserID
+	Title  string
 }
 
 // Handle validates the title, constructs the aggregate and persists it.
@@ -33,6 +34,7 @@ func (h *CreateTask) Handle(ctx context.Context, cmd CreateTaskCmd) (domain.Task
 	now := h.clock.Now().UTC()
 	task := domain.Task{
 		ID:        h.ids.NewID(),
+		UserID:    cmd.UserID,
 		Title:     title,
 		Done:      false,
 		Version:   0,

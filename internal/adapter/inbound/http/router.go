@@ -12,27 +12,43 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"joon/internal/adapter/inbound/http/api"
+	"joon/internal/domain"
 )
 
 // RouterConfig carries the dependencies needed to assemble the HTTP handler.
 type RouterConfig struct {
 	Server       *Server
+	Auth         *AuthHandler
+	Sessions     domain.SessionRepository
+	AuthEnabled  bool
 	Logger       *slog.Logger
 	WebFS        fs.FS
 	Ready        func(context.Context) error
 	MaxBodyBytes int64
 }
 
-// NewRouter assembles the API, health/readiness probes, metrics, optional SPA
-// static hosting and the middleware chain.
+// NewRouter assembles the API, auth, health/readiness probes, metrics, optional
+// SPA static hosting and the middleware chain.
 func NewRouter(cfg RouterConfig) http.Handler {
-	mux := http.NewServeMux()
-
+	// The API subtree gets session resolution so both generated task handlers and
+	// the auth endpoints see the current user.
+	apiMux := http.NewServeMux()
 	strict := api.NewStrictHandlerWithOptions(cfg.Server, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  requestErrorHandler,
 		ResponseErrorHandlerFunc: responseErrorHandler(cfg.Logger),
 	})
-	api.HandlerFromMux(strict, mux)
+	api.HandlerFromMux(strict, apiMux)
+
+	if cfg.Auth != nil {
+		apiMux.HandleFunc("GET /api/v1/auth/telegram", cfg.Auth.TelegramCallback)
+		apiMux.HandleFunc("GET /api/v1/auth/me", cfg.Auth.Me)
+		apiMux.HandleFunc("POST /api/v1/auth/logout", cfg.Auth.Logout)
+	}
+
+	apiHandler := withSession(cfg.Sessions, cfg.AuthEnabled, apiMux)
+
+	mux := http.NewServeMux()
+	mux.Handle("/api/", apiHandler)
 
 	metrics := NewMetrics()
 	mux.Handle("GET /metrics", metrics.Handler())

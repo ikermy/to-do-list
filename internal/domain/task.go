@@ -8,6 +8,7 @@ type TaskID string
 // Task is the aggregate root of the To-Do domain.
 type Task struct {
 	ID        TaskID
+	UserID    UserID
 	Title     TaskTitle
 	Done      bool
 	Version   int64

@@ -22,6 +22,7 @@ type Config struct {
 	TelegramBotToken    string
 	TelegramBotUsername string
 	AuthRequired        bool
+	SessionTTL          time.Duration
 
 	ShutdownTimeout   time.Duration
 	ReadPoolSize      int
@@ -53,6 +54,7 @@ func Load() (Config, error) {
 		TelegramBotToken:    os.Getenv("TELEGRAM_BOT_TOKEN"),
 		TelegramBotUsername: envString("TELEGRAM_BOT_USERNAME", ""),
 		AuthRequired:        envBool("AUTH_REQUIRED", true),
+		SessionTTL:          envDuration("SESSION_TTL", 720*time.Hour),
 		ShutdownTimeout:     envDuration("SHUTDOWN_TIMEOUT", 10*time.Second),
 		ReadPoolSize:        envInt("READ_POOL_SIZE", 4),
 		MaxBodyBytes:        envInt64("MAX_BODY_BYTES", 64<<10),

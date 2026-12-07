@@ -93,11 +93,12 @@ func withRecover(logger *slog.Logger, next http.Handler) http.Handler {
 // withSecurityHeaders applies hardening headers, including a strict CSP.
 func withSecurityHeaders(next http.Handler) http.Handler {
 	const csp = "default-src 'self'; " +
-		"script-src 'self'; " +
+		"script-src 'self' https://telegram.org; " +
 		"style-src 'self' 'unsafe-inline'; " +
-		"img-src 'self' data:; " +
+		"img-src 'self' data: https://telegram.org https://t.me https://*.telesco.pe; " +
 		"font-src 'self' data:; " +
-		"connect-src 'self'; " +
+		"connect-src 'self' https://oauth.telegram.org; " +
+		"frame-src https://oauth.telegram.org https://telegram.org; " +
 		"frame-ancestors 'none'; " +
 		"base-uri 'self'; " +
 		"form-action 'self'"

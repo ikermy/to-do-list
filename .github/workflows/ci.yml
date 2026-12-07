@@ -122,6 +122,7 @@ jobs:
             echo "LOG_FORMAT=json"
             echo "LOG_LEVEL=info"
             echo "AUTH_REQUIRED=true"
+            echo "SESSION_TTL=720h"
             echo "OTEL_SERVICE_NAME=joon"
             echo "TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}"
             echo "TELEGRAM_BOT_USERNAME=${TELEGRAM_BOT_USERNAME}"
