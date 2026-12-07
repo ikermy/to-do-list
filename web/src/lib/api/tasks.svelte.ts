@@ -105,6 +105,7 @@ export function useLogout() {
 export interface CreateTaskVariables {
   title: string
   dueAt?: string
+  notifyTelegram: boolean
 }
 
 export function useCreateTask() {
@@ -112,7 +113,11 @@ export function useCreateTask() {
     () => ({
       mutationFn: async (input: CreateTaskVariables): Promise<Task> => {
         const { data, error, response } = await api.POST('/api/v1/tasks', {
-          body: { title: input.title, dueAt: input.dueAt },
+          body: {
+            title: input.title,
+            dueAt: input.dueAt,
+            notifyTelegram: input.notifyTelegram,
+          },
         })
         if (error) throw new ApiError(response.status, error)
         return data as Task
@@ -148,6 +153,60 @@ export function useToggleTask() {
         const previous = queryClient.getQueryData<Task[]>(TASKS_KEY)
         queryClient.setQueryData<Task[]>(TASKS_KEY, (old) =>
           old?.map((task) => (task.id === vars.id ? { ...task, done: vars.done } : task)) ?? [],
+        )
+        return { previous }
+      },
+      onError: (err, _vars, context) => {
+        if (context?.previous) {
+          queryClient.setQueryData(TASKS_KEY, context.previous)
+        }
+        pushToast(errorMessage(err))
+      },
+      onSuccess: (updated) => {
+        queryClient.setQueryData<Task[]>(TASKS_KEY, (old) =>
+          old?.map((task) => (task.id === updated.id ? updated : task)) ?? [],
+        )
+      },
+      onSettled: () => {
+        void queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      },
+    }),
+    () => queryClient,
+  )
+}
+
+export interface UpdateTaskScheduleVariables {
+  id: string
+  dueAt: string | null
+  notifyTelegram: boolean
+  version: number
+}
+
+/** Updates a task deadline and its Telegram reminder flag. */
+export function useUpdateTaskSchedule() {
+  return createMutation(
+    () => ({
+      mutationFn: async (vars: UpdateTaskScheduleVariables): Promise<Task> => {
+        const { data, error, response } = await api.PATCH('/api/v1/tasks/{id}/schedule', {
+          params: { path: { id: vars.id } },
+          body: {
+            dueAt: vars.dueAt,
+            notifyTelegram: vars.notifyTelegram,
+            version: vars.version,
+          },
+        })
+        if (error) throw new ApiError(response.status, error)
+        return data as Task
+      },
+      onMutate: async (vars) => {
+        await queryClient.cancelQueries({ queryKey: TASKS_KEY })
+        const previous = queryClient.getQueryData<Task[]>(TASKS_KEY)
+        queryClient.setQueryData<Task[]>(TASKS_KEY, (old) =>
+          old?.map((task) =>
+            task.id === vars.id
+              ? { ...task, dueAt: vars.dueAt, notifyTelegram: vars.notifyTelegram }
+              : task,
+          ) ?? [],
         )
         return { previous }
       },

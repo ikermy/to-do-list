@@ -42,7 +42,10 @@ func (e TaskStatusFilter) Valid() bool {
 type CreateTaskRequest struct {
 	// DueAt Optional deadline; a Telegram reminder fires when reached.
 	DueAt *time.Time `json:"dueAt"`
-	Title string     `json:"title"`
+
+	// NotifyTelegram Whether a Telegram reminder should fire for this task.
+	NotifyTelegram *bool  `json:"notifyTelegram,omitempty"`
+	Title          string `json:"title"`
 }
 
 // Problem RFC 7807 problem details.
@@ -60,11 +63,14 @@ type Task struct {
 	Done      bool      `json:"done"`
 
 	// DueAt Optional deadline; a Telegram reminder fires when reached.
-	DueAt     *time.Time         `json:"dueAt"`
-	Id        openapi_types.UUID `json:"id"`
-	Title     string             `json:"title"`
-	UpdatedAt time.Time          `json:"updatedAt"`
-	Version   int64              `json:"version"`
+	DueAt *time.Time         `json:"dueAt"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// NotifyTelegram Whether a Telegram reminder should fire for this task.
+	NotifyTelegram bool      `json:"notifyTelegram"`
+	Title          string    `json:"title"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+	Version        int64     `json:"version"`
 }
 
 // TaskStatusFilter defines model for TaskStatusFilter.
@@ -75,6 +81,13 @@ type UpdateTaskRequest struct {
 	Done    *bool   `json:"done,omitempty"`
 	Title   *string `json:"title,omitempty"`
 	Version int64   `json:"version"`
+}
+
+// UpdateTaskScheduleRequest defines model for UpdateTaskScheduleRequest.
+type UpdateTaskScheduleRequest struct {
+	DueAt          *time.Time `json:"dueAt"`
+	NotifyTelegram bool       `json:"notifyTelegram"`
+	Version        int64      `json:"version"`
 }
 
 // BadRequest RFC 7807 problem details.
@@ -100,6 +113,9 @@ type CreateTaskJSONRequestBody = CreateTaskRequest
 // UpdateTaskJSONRequestBody defines body for UpdateTask for application/json ContentType.
 type UpdateTaskJSONRequestBody = UpdateTaskRequest
 
+// UpdateTaskScheduleJSONRequestBody defines body for UpdateTaskSchedule for application/json ContentType.
+type UpdateTaskScheduleJSONRequestBody = UpdateTaskScheduleRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// ListTasks List tasks
@@ -114,6 +130,9 @@ type ServerInterface interface {
 	// UpdateTask Update a task (toggle done / rename)
 	// (PATCH /api/v1/tasks/{id})
 	UpdateTask(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UpdateTaskSchedule Update a task deadline and Telegram notification flag
+	// (PATCH /api/v1/tasks/{id}/schedule)
+	UpdateTaskSchedule(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -215,6 +234,32 @@ func (siw *ServerInterfaceWrapper) UpdateTask(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateTask(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateTaskSchedule operation middleware
+func (siw *ServerInterfaceWrapper) UpdateTaskSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateTaskSchedule(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -348,6 +393,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/tasks", wrapper.CreateTask)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/tasks/{id}", wrapper.DeleteTask)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/tasks/{id}", wrapper.UpdateTask)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/tasks/{id}/schedule", wrapper.UpdateTaskSchedule)
 
 	return m
 }
@@ -603,6 +649,93 @@ func (response UpdateTask409ApplicationProblemPlusJSONResponse) VisitUpdateTaskR
 	return err
 }
 
+type UpdateTaskScheduleRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *UpdateTaskScheduleJSONRequestBody
+}
+
+type UpdateTaskScheduleResponseObject interface {
+	VisitUpdateTaskScheduleResponse(w http.ResponseWriter) error
+}
+
+type UpdateTaskSchedule200JSONResponse Task
+
+func (response UpdateTaskSchedule200JSONResponse) VisitUpdateTaskScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaskSchedule400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateTaskSchedule400ApplicationProblemPlusJSONResponse) VisitUpdateTaskScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaskSchedule401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateTaskSchedule401ApplicationProblemPlusJSONResponse) VisitUpdateTaskScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaskSchedule404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateTaskSchedule404ApplicationProblemPlusJSONResponse) VisitUpdateTaskScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaskSchedule409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateTaskSchedule409ApplicationProblemPlusJSONResponse) VisitUpdateTaskScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListTasks List tasks
@@ -617,6 +750,9 @@ type StrictServerInterface interface {
 	// UpdateTask Update a task (toggle done / rename)
 	// (PATCH /api/v1/tasks/{id})
 	UpdateTask(ctx context.Context, request UpdateTaskRequestObject) (UpdateTaskResponseObject, error)
+	// UpdateTaskSchedule Update a task deadline and Telegram notification flag
+	// (PATCH /api/v1/tasks/{id}/schedule)
+	UpdateTaskSchedule(ctx context.Context, request UpdateTaskScheduleRequestObject) (UpdateTaskScheduleResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -770,6 +906,39 @@ func (sh *strictHandler) UpdateTask(w http.ResponseWriter, r *http.Request, id o
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateTaskResponseObject); ok {
 		if err := validResponse.VisitUpdateTaskResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateTaskSchedule operation middleware
+func (sh *strictHandler) UpdateTaskSchedule(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UpdateTaskScheduleRequestObject
+
+	request.Id = id
+
+	var body UpdateTaskScheduleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateTaskSchedule(ctx, request.(UpdateTaskScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateTaskSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateTaskScheduleResponseObject); ok {
+		if err := validResponse.VisitUpdateTaskScheduleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

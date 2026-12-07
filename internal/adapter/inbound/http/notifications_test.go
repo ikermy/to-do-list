@@ -64,6 +64,7 @@ func newNotificationsTestHandler(t *testing.T) (http.Handler, string, *fakeNotif
 		query.NewListTasks(repo),
 		command.NewCreateTask(repo, clock, ids),
 		command.NewUpdateTask(repo, clock),
+		command.NewUpdateTaskSchedule(repo, clock),
 		command.NewDeleteTask(repo),
 	)
 

@@ -16,10 +16,11 @@ import (
 // CQRS use case handlers. It is intentionally thin: binding/validation happens
 // here, business rules live in the use cases and domain.
 type Server struct {
-	list   *query.ListTasks
-	create *command.CreateTask
-	update *command.UpdateTask
-	del    *command.DeleteTask
+	list     *query.ListTasks
+	create   *command.CreateTask
+	update   *command.UpdateTask
+	schedule *command.UpdateTaskSchedule
+	del      *command.DeleteTask
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)
@@ -29,9 +30,10 @@ func NewServer(
 	list *query.ListTasks,
 	create *command.CreateTask,
 	update *command.UpdateTask,
+	schedule *command.UpdateTaskSchedule,
 	del *command.DeleteTask,
 ) *Server {
-	return &Server{list: list, create: create, update: update, del: del}
+	return &Server{list: list, create: create, update: update, schedule: schedule, del: del}
 }
 
 // ListTasks handles GET /api/v1/tasks.
@@ -91,9 +93,10 @@ func (s *Server) CreateTask(ctx context.Context, req api.CreateTaskRequestObject
 	}
 
 	task, err := s.create.Handle(ctx, command.CreateTaskCmd{
-		UserID: actor,
-		Title:  req.Body.Title,
-		DueAt:  req.Body.DueAt,
+		UserID:         actor,
+		Title:          req.Body.Title,
+		DueAt:          req.Body.DueAt,
+		NotifyTelegram: req.Body.NotifyTelegram,
 	})
 	if err != nil {
 		if isValidationError(err) {
@@ -162,6 +165,53 @@ func (s *Server) UpdateTask(ctx context.Context, req api.UpdateTaskRequestObject
 	return api.UpdateTask200JSONResponse(item), nil
 }
 
+// UpdateTaskSchedule handles PATCH /api/v1/tasks/{id}/schedule.
+func (s *Server) UpdateTaskSchedule(ctx context.Context, req api.UpdateTaskScheduleRequestObject) (api.UpdateTaskScheduleResponseObject, error) {
+	actor, ok := ActorFrom(ctx)
+	if !ok {
+		return api.UpdateTaskSchedule401ApplicationProblemPlusJSONResponse{
+			UnauthorizedApplicationProblemPlusJSONResponse: unauthorizedProblem(ctx),
+		}, nil
+	}
+
+	if req.Body == nil {
+		return api.UpdateTaskSchedule400ApplicationProblemPlusJSONResponse{
+			BadRequestApplicationProblemPlusJSONResponse: badRequest(ctx, "request body is required"),
+		}, nil
+	}
+	if req.Body.Version < 0 {
+		return api.UpdateTaskSchedule400ApplicationProblemPlusJSONResponse{
+			BadRequestApplicationProblemPlusJSONResponse: badRequest(ctx, "version must be non-negative"),
+		}, nil
+	}
+
+	task, err := s.schedule.Handle(ctx, command.UpdateTaskScheduleCmd{
+		UserID:         actor,
+		ID:             domain.TaskID(req.Id.String()),
+		DueAt:          req.Body.DueAt,
+		NotifyTelegram: req.Body.NotifyTelegram,
+		Version:        req.Body.Version,
+	})
+	switch {
+	case errors.Is(err, domain.ErrTaskNotFound):
+		return api.UpdateTaskSchedule404ApplicationProblemPlusJSONResponse{
+			NotFoundApplicationProblemPlusJSONResponse: notFoundProblem(ctx, "task not found"),
+		}, nil
+	case errors.Is(err, domain.ErrVersionConflict):
+		return api.UpdateTaskSchedule409ApplicationProblemPlusJSONResponse{
+			ConflictApplicationProblemPlusJSONResponse: conflictProblem(ctx, "task was modified concurrently"),
+		}, nil
+	case err != nil:
+		return nil, err
+	}
+
+	item, err := toAPI(task)
+	if err != nil {
+		return nil, err
+	}
+	return api.UpdateTaskSchedule200JSONResponse(item), nil
+}
+
 // DeleteTask handles DELETE /api/v1/tasks/{id}.
 func (s *Server) DeleteTask(ctx context.Context, req api.DeleteTaskRequestObject) (api.DeleteTaskResponseObject, error) {
 	actor, ok := ActorFrom(ctx)
@@ -195,12 +245,13 @@ func toAPI(t domain.Task) (api.Task, error) {
 		return api.Task{}, err
 	}
 	return api.Task{
-		Id:        id,
-		Title:     t.Title.String(),
-		Done:      t.Done,
-		DueAt:     t.DueAt,
-		Version:   t.Version,
-		CreatedAt: t.CreatedAt,
-		UpdatedAt: t.UpdatedAt,
+		Id:             id,
+		Title:          t.Title.String(),
+		Done:           t.Done,
+		DueAt:          t.DueAt,
+		NotifyTelegram: t.NotifyTelegram,
+		Version:        t.Version,
+		CreatedAt:      t.CreatedAt,
+		UpdatedAt:      t.UpdatedAt,
 	}, nil
 }

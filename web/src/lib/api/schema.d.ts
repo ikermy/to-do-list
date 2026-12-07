@@ -42,6 +42,25 @@ export interface paths {
         patch: operations["updateTask"];
         trace?: never;
     };
+    "/api/v1/tasks/{id}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a task deadline and Telegram notification flag */
+        patch: operations["updateTaskSchedule"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -61,6 +80,8 @@ export interface components {
              * @description Optional deadline; a Telegram reminder fires when reached.
              */
             dueAt?: string | null;
+            /** @description Whether a Telegram reminder should fire for this task. */
+            notifyTelegram: boolean;
             /** Format: int64 */
             version: number;
             /** Format: date-time */
@@ -75,6 +96,18 @@ export interface components {
              * @description Optional deadline; a Telegram reminder fires when reached.
              */
             dueAt?: string | null;
+            /**
+             * @description Whether a Telegram reminder should fire for this task.
+             * @default true
+             */
+            notifyTelegram: boolean;
+        };
+        UpdateTaskScheduleRequest: {
+            /** Format: date-time */
+            dueAt: string | null;
+            notifyTelegram: boolean;
+            /** Format: int64 */
+            version: number;
         };
         UpdateTaskRequest: {
             title?: string;
@@ -220,6 +253,36 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateTaskSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTaskScheduleRequest"];
             };
         };
         responses: {

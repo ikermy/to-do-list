@@ -66,9 +66,10 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	listQuery := query.NewListTasks(repo)
 	createCmd := command.NewCreateTask(repo, clock, ids)
 	updateCmd := command.NewUpdateTask(repo, clock)
+	scheduleCmd := command.NewUpdateTaskSchedule(repo, clock)
 	deleteCmd := command.NewDeleteTask(repo)
 
-	server := httpadapter.NewServer(listQuery, createCmd, updateCmd, deleteCmd)
+	server := httpadapter.NewServer(listQuery, createCmd, updateCmd, scheduleCmd, deleteCmd)
 	authHandler := httpadapter.NewAuthHandler(
 		authRepo, authRepo,
 		cfg.TelegramBotToken, cfg.TelegramBotUsername,

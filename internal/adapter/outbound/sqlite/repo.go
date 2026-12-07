@@ -22,7 +22,7 @@ func NewRepo(db *DB) *Repo {
 	return &Repo{writer: db.Writer, reader: db.Reader}
 }
 
-const taskColumns = "id, user_id, title, done, version, created_at, updated_at, due_at"
+const taskColumns = "id, user_id, title, done, version, created_at, updated_at, due_at, notify_telegram"
 
 // dueTimeLayout is a fixed-width UTC layout so due_at values can be compared
 // lexicographically in SQL regardless of fractional-second precision.
@@ -30,8 +30,8 @@ const dueTimeLayout = "2006-01-02T15:04:05.000000000Z"
 
 // Create inserts a new task for task.UserID.
 func (r *Repo) Create(ctx context.Context, task *domain.Task) error {
-	const q = `INSERT INTO tasks (id, user_id, title, done, version, created_at, updated_at, due_at)
-	           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+	const q = `INSERT INTO tasks (id, user_id, title, done, version, created_at, updated_at, due_at, notify_telegram)
+	           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	_, err := r.writer.ExecContext(ctx, q,
 		string(task.ID),
 		string(task.UserID),
@@ -41,6 +41,7 @@ func (r *Repo) Create(ctx context.Context, task *domain.Task) error {
 		formatTime(task.CreatedAt),
 		formatTime(task.UpdatedAt),
 		optionalDueTime(task.DueAt),
+		boolToInt(task.NotifyTelegram),
 	)
 	if err != nil {
 		return fmt.Errorf("insert task: %w", err)
@@ -126,6 +127,42 @@ func (r *Repo) Update(ctx context.Context, task *domain.Task) error {
 	return nil
 }
 
+// UpdateSchedule persists the deadline/notification flag and clears any previous
+// reminder delivery so a changed schedule can notify again.
+func (r *Repo) UpdateSchedule(ctx context.Context, task *domain.Task) error {
+	const q = `UPDATE tasks
+	           SET due_at = ?, notify_telegram = ?, reminder_sent_at = NULL,
+	               version = version + 1, updated_at = ?
+	           WHERE id = ? AND user_id = ? AND version = ?`
+	res, err := r.writer.ExecContext(ctx, q,
+		optionalDueTime(task.DueAt),
+		boolToInt(task.NotifyTelegram),
+		formatTime(task.UpdatedAt),
+		string(task.ID),
+		string(task.UserID),
+		task.Version,
+	)
+	if err != nil {
+		return fmt.Errorf("update task schedule: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected: %w", err)
+	}
+	if affected == 0 {
+		exists, err := r.exists(ctx, task.UserID, task.ID)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return domain.ErrTaskNotFound
+		}
+		return domain.ErrVersionConflict
+	}
+	task.Version++
+	return nil
+}
+
 // Delete removes a task owned by userID.
 func (r *Repo) Delete(ctx context.Context, userID domain.UserID, id domain.TaskID) error {
 	res, err := r.writer.ExecContext(ctx,
@@ -164,10 +201,10 @@ func scanTask(row rowScanner) (domain.Task, error) {
 	var (
 		id, userID, title, createdAt, updatedAt string
 		dueAt                                   sql.NullString
-		done                                    int
+		done, notifyTelegram                    int
 		version                                 int64
 	)
-	if err := row.Scan(&id, &userID, &title, &done, &version, &createdAt, &updatedAt, &dueAt); err != nil {
+	if err := row.Scan(&id, &userID, &title, &done, &version, &createdAt, &updatedAt, &dueAt, &notifyTelegram); err != nil {
 		return domain.Task{}, err
 	}
 
@@ -194,14 +231,15 @@ func scanTask(row rowScanner) (domain.Task, error) {
 	}
 
 	return domain.Task{
-		ID:        domain.TaskID(id),
-		UserID:    domain.UserID(userID),
-		Title:     titleVO,
-		Done:      done != 0,
-		Version:   version,
-		CreatedAt: created,
-		UpdatedAt: updated,
-		DueAt:     due,
+		ID:             domain.TaskID(id),
+		UserID:         domain.UserID(userID),
+		Title:          titleVO,
+		Done:           done != 0,
+		Version:        version,
+		CreatedAt:      created,
+		UpdatedAt:      updated,
+		DueAt:          due,
+		NotifyTelegram: notifyTelegram != 0,
 	}, nil
 }
 
@@ -213,6 +251,7 @@ func (r *Repo) ListDueReminders(ctx context.Context, now time.Time, limit int) (
 	           JOIN users u ON u.id = t.user_id
 	           WHERE t.done = 0
 	             AND t.due_at IS NOT NULL
+	             AND t.notify_telegram = 1
 	             AND t.reminder_sent_at IS NULL
 	             AND t.due_at <= ?
 	             AND u.notifications_enabled = 1

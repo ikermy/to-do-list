@@ -16,4 +16,7 @@ type Task struct {
 	UpdatedAt time.Time
 	// DueAt is the optional deadline; reminders fire once it is reached.
 	DueAt *time.Time
+	// NotifyTelegram reports whether this task should trigger a Telegram
+	// reminder when DueAt is reached (only matters with notifications on).
+	NotifyTelegram bool
 }

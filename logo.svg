@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="joon logo">
+  <defs>
+    <linearGradient id="bg" x1="64" y1="48" x2="448" y2="464" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="plane" x1="308" y1="68" x2="440" y2="200" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FEF3C7"/>
+      <stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
+    <filter id="shadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#312E81" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <rect x="32" y="32" width="448" height="448" rx="116" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="176" fill="#FFFFFF" opacity="0.06"/>
+
+  <path d="M136 286 206 356 330 232"
+        fill="none"
+        stroke="#FFFFFF"
+        stroke-width="48"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        filter="url(#shadow)"/>
+
+  <g transform="translate(308 68) scale(5.5)">
+    <path d="M22 2 11 13"
+          fill="none"
+          stroke="url(#plane)"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"/>
+    <path d="M22 2 15 22l-4-9-9-4 20-7Z"
+          fill="url(#plane)"
+          stroke="url(#plane)"
+          stroke-width="2"
+          stroke-linejoin="round"/>
+  </g>
+</svg>

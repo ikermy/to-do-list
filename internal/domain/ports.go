@@ -29,6 +29,9 @@ type TaskRepository interface {
 	// Update persists task changes using optimistic locking on task.Version.
 	// It returns ErrVersionConflict or ErrTaskNotFound on mismatch.
 	Update(ctx context.Context, task *Task) error
+	// UpdateSchedule persists the deadline and notification flag, clearing any
+	// previous reminder delivery so the new schedule can fire again.
+	UpdateSchedule(ctx context.Context, task *Task) error
 	// Delete removes a task only if it belongs to userID.
 	Delete(ctx context.Context, userID UserID, id TaskID) error
 }

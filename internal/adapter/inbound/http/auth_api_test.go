@@ -72,6 +72,7 @@ func newAuthTestHandler(t *testing.T) (http.Handler, string, string) {
 		query.NewListTasks(repo),
 		command.NewCreateTask(repo, clock, ids),
 		command.NewUpdateTask(repo, clock),
+		command.NewUpdateTaskSchedule(repo, clock),
 		command.NewDeleteTask(repo),
 	)
 

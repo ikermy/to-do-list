@@ -39,6 +39,7 @@ func newTestHandler(t *testing.T, maxBody int64) http.Handler {
 		query.NewListTasks(repo),
 		command.NewCreateTask(repo, clock, ids),
 		command.NewUpdateTask(repo, clock),
+		command.NewUpdateTaskSchedule(repo, clock),
 		command.NewDeleteTask(repo),
 	)
 

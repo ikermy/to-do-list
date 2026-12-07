@@ -10,11 +10,13 @@
     useMeQuery,
     useTasksQuery,
     useToggleTask,
+    useUpdateTaskSchedule,
   } from './lib/api/tasks.svelte'
   import FilterTabs from './lib/components/FilterTabs.svelte'
   import TaskComposer from './lib/components/TaskComposer.svelte'
   import TaskList from './lib/components/TaskList.svelte'
   import TelegramLogin from './lib/components/TelegramLogin.svelte'
+  import ThemeToggle from './lib/components/ThemeToggle.svelte'
   import Toasts from './lib/components/Toasts.svelte'
   import { pushToast } from './lib/toast.svelte'
   import type { Counts, Filter } from './lib/types'
@@ -31,6 +33,11 @@
   const logoutMutation = useLogout()
   const connectNotifications = useConnectNotifications()
   const disconnectNotifications = useDisconnectNotifications()
+  const scheduleTask = useUpdateTaskSchedule()
+
+  const notificationsAvailable = $derived(
+    me?.authEnabled === true && me?.notificationsConnected === true,
+  )
 
   let filter = $state<Filter>('all')
   let waitingForNotifications = $state(false)
@@ -59,6 +66,9 @@
     }
     if (deleteTask.isPending && deleteTask.variables) {
       ids.add(deleteTask.variables.id)
+    }
+    if (scheduleTask.isPending && scheduleTask.variables) {
+      ids.add(scheduleTask.variables.id)
     }
     return ids
   })
@@ -119,8 +129,8 @@
     }
   })
 
-  function handleCreate(title: string, dueAt?: string) {
-    createTask.mutate({ title, dueAt })
+  function handleCreate(title: string, dueAt: string | undefined, notifyTelegram: boolean) {
+    createTask.mutate({ title, dueAt, notifyTelegram })
   }
 
   function handleToggle(task: Task) {
@@ -129,6 +139,10 @@
 
   function handleDelete(task: Task) {
     deleteTask.mutate({ id: task.id })
+  }
+
+  function handleUpdateSchedule(task: Task, dueAt: string | null, notifyTelegram: boolean) {
+    scheduleTask.mutate({ id: task.id, dueAt, notifyTelegram, version: task.version })
   }
 </script>
 
@@ -142,8 +156,11 @@
 {:else if meQuery.isError}
   <main class="flex min-h-screen items-center justify-center px-4">
     <div
-      class="flex max-w-sm flex-col items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 px-6 py-8 text-center dark:border-rose-900 dark:bg-rose-950/40"
+      class="relative flex max-w-sm flex-col items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 px-6 py-8 text-center dark:border-rose-900 dark:bg-rose-950/40"
     >
+      <div class="absolute right-3 top-3">
+        <ThemeToggle />
+      </div>
       <p class="text-sm text-rose-700 dark:text-rose-200">
         Не удалось определить статус входа
       </p>
@@ -159,8 +176,11 @@
 {:else if requiresLogin}
   <main class="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-4 py-10">
     <div
-      class="w-full rounded-2xl border border-slate-200/80 bg-white/80 p-8 text-center shadow-xl shadow-slate-200/40 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-black/20"
+      class="relative w-full rounded-2xl border border-slate-200/80 bg-white/80 p-8 text-center shadow-xl shadow-slate-200/40 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70 dark:shadow-black/20"
     >
+      <div class="absolute right-3 top-3">
+        <ThemeToggle />
+      </div>
       <h1 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
         Список задач
       </h1>
@@ -189,9 +209,12 @@
             выполнено
           </p>
         </div>
-        {#if me?.authEnabled && me.user}
-          <div class="flex items-center gap-2">
-            <span class="max-w-[10rem] truncate text-sm font-medium text-slate-600 dark:text-slate-300">
+        <div class="flex items-center gap-2">
+          <ThemeToggle />
+          {#if me?.authEnabled && me.user}
+            <span
+              class="hidden max-w-[10rem] truncate text-sm font-medium text-slate-600 sm:inline dark:text-slate-300"
+            >
               {displayName}
             </span>
             <button
@@ -202,14 +225,14 @@
             >
               Выйти
             </button>
-          </div>
-        {:else}
-          <span
-            class="rounded-full bg-indigo-600/10 px-3 py-1 text-xs font-medium text-indigo-600 dark:bg-indigo-400/10 dark:text-indigo-300"
-          >
-            Go · Svelte 5
-          </span>
-        {/if}
+          {:else}
+            <span
+              class="rounded-full bg-indigo-600/10 px-3 py-1 text-xs font-medium text-indigo-600 dark:bg-indigo-400/10 dark:text-indigo-300"
+            >
+              Go · Svelte 5
+            </span>
+          {/if}
+        </div>
       </div>
     </header>
 
@@ -257,7 +280,11 @@
     <section
       class="rounded-2xl border border-slate-200/80 bg-white/70 p-4 shadow-xl shadow-slate-200/40 backdrop-blur sm:p-6 dark:border-slate-800 dark:bg-slate-900/60 dark:shadow-black/20"
     >
-      <TaskComposer onadd={handleCreate} disabled={createTask.isPending} />
+      <TaskComposer
+        onadd={handleCreate}
+        disabled={createTask.isPending}
+        {notificationsAvailable}
+      />
 
       <div class="mt-4">
         <FilterTabs value={filter} {counts} onchange={(next) => (filter = next)} />
@@ -284,8 +311,10 @@
             tasks={visibleTasks}
             {busyIds}
             loading={tasksQuery.isPending}
+            {notificationsAvailable}
             ontoggle={handleToggle}
             ondelete={handleDelete}
+            onupdateschedule={handleUpdateSchedule}
           />
         {/if}
       </div>

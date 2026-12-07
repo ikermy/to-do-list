@@ -6,11 +6,21 @@
     tasks: Task[]
     busyIds: Set<string>
     loading?: boolean
+    notificationsAvailable?: boolean
     ontoggle: (task: Task) => void
     ondelete: (task: Task) => void
+    onupdateschedule: (task: Task, dueAt: string | null, notifyTelegram: boolean) => void
   }
 
-  let { tasks, busyIds, loading = false, ontoggle, ondelete }: Props = $props()
+  let {
+    tasks,
+    busyIds,
+    loading = false,
+    notificationsAvailable = false,
+    ontoggle,
+    ondelete,
+    onupdateschedule,
+  }: Props = $props()
 </script>
 
 {#if loading && tasks.length === 0}
@@ -46,8 +56,10 @@
       <TaskItem
         {task}
         busy={busyIds.has(task.id)}
+        {notificationsAvailable}
         {ontoggle}
         {ondelete}
+        {onupdateschedule}
       />
     {/each}
   </ul>

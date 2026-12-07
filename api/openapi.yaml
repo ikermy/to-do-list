@@ -94,6 +94,38 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/tasks/{id}/schedule:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateTaskSchedule
+      summary: Update a task deadline and Telegram notification flag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskScheduleRequest'
+      responses:
+        '200':
+          description: The updated task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   schemas:
     TaskStatusFilter:
@@ -102,7 +134,7 @@ components:
       default: all
     Task:
       type: object
-      required: [id, title, done, version, createdAt, updatedAt]
+      required: [id, title, done, version, createdAt, updatedAt, notifyTelegram]
       properties:
         id:
           type: string
@@ -117,6 +149,9 @@ components:
           type: [string, 'null']
           format: date-time
           description: Optional deadline; a Telegram reminder fires when reached.
+        notifyTelegram:
+          type: boolean
+          description: Whether a Telegram reminder should fire for this task.
         version:
           type: integer
           format: int64
@@ -139,6 +174,23 @@ components:
           type: [string, 'null']
           format: date-time
           description: Optional deadline; a Telegram reminder fires when reached.
+        notifyTelegram:
+          type: boolean
+          default: true
+          description: Whether a Telegram reminder should fire for this task.
+    UpdateTaskScheduleRequest:
+      type: object
+      required: [dueAt, notifyTelegram, version]
+      properties:
+        dueAt:
+          type: [string, 'null']
+          format: date-time
+        notifyTelegram:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+          minimum: 0
     UpdateTaskRequest:
       type: object
       required: [version]

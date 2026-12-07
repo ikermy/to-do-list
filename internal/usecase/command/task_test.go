@@ -62,6 +62,17 @@ func (r *fakeRepo) Update(_ context.Context, task *domain.Task) error {
 	return nil
 }
 
+func (r *fakeRepo) UpdateSchedule(_ context.Context, task *domain.Task) error {
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+	task.Version++
+	r.tasks[task.ID] = *task
+	cp := *task
+	r.updated = &cp
+	return nil
+}
+
 func (r *fakeRepo) Delete(_ context.Context, _ domain.UserID, id domain.TaskID) error {
 	if r.deleteErr != nil {
 		return r.deleteErr
@@ -122,6 +133,27 @@ func TestCreateTask_Handle(t *testing.T) {
 	}
 	if _, ok := repo.tasks[task.ID]; !ok {
 		t.Fatal("task was not persisted")
+	}
+	if !task.NotifyTelegram {
+		t.Fatal("notifyTelegram should default to true")
+	}
+}
+
+func TestCreateTask_NotifyTelegramOverride(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	handler := command.NewCreateTask(repo, fixedClock{}, &seqIDs{})
+	disabled := false
+
+	task, err := handler.Handle(context.Background(), command.CreateTaskCmd{
+		UserID: "u1", Title: "Quiet task", NotifyTelegram: &disabled,
+	})
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if task.NotifyTelegram {
+		t.Fatal("notifyTelegram = true, want false")
 	}
 }
 
@@ -195,6 +227,61 @@ func TestUpdateTask_InvalidRename(t *testing.T) {
 	_, err := handler.Handle(context.Background(), command.UpdateTaskCmd{UserID: "u1", ID: "t1", Title: &bad, Version: 0})
 	if !errors.Is(err, domain.ErrTaskTitleEmpty) {
 		t.Fatalf("got %v, want ErrTaskTitleEmpty", err)
+	}
+}
+
+func TestUpdateTaskSchedule_SetAndClear(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	repo.tasks["t1"] = domain.Task{ID: "t1", Title: mustTitle(t), Version: 2}
+	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	handler := command.NewUpdateTaskSchedule(repo, fixedClock{t: now})
+
+	due := now.Add(time.Hour)
+	task, err := handler.Handle(context.Background(), command.UpdateTaskScheduleCmd{
+		UserID: "u1", ID: "t1", DueAt: &due, NotifyTelegram: true, Version: 2,
+	})
+	if err != nil {
+		t.Fatalf("Handle set: %v", err)
+	}
+	if task.DueAt == nil || !task.DueAt.Equal(due) {
+		t.Fatalf("dueAt = %v, want %v", task.DueAt, due)
+	}
+	if !task.NotifyTelegram || task.Version != 3 {
+		t.Fatalf("unexpected task: %+v", task)
+	}
+
+	cleared, err := handler.Handle(context.Background(), command.UpdateTaskScheduleCmd{
+		UserID: "u1", ID: "t1", DueAt: nil, NotifyTelegram: false, Version: 3,
+	})
+	if err != nil {
+		t.Fatalf("Handle clear: %v", err)
+	}
+	if cleared.DueAt != nil {
+		t.Fatalf("dueAt = %v, want nil", cleared.DueAt)
+	}
+	if cleared.NotifyTelegram || cleared.Version != 4 {
+		t.Fatalf("unexpected cleared task: %+v", cleared)
+	}
+}
+
+func TestUpdateTaskSchedule_VersionConflict(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	repo.tasks["t1"] = domain.Task{ID: "t1", Title: mustTitle(t), Version: 5}
+	handler := command.NewUpdateTaskSchedule(repo, fixedClock{})
+
+	due := time.Now().UTC()
+	_, err := handler.Handle(context.Background(), command.UpdateTaskScheduleCmd{
+		UserID: "u1", ID: "t1", DueAt: &due, NotifyTelegram: true, Version: 4,
+	})
+	if !errors.Is(err, domain.ErrVersionConflict) {
+		t.Fatalf("got %v, want ErrVersionConflict", err)
+	}
+	if repo.updated != nil {
+		t.Fatal("task must not be updated on conflict")
 	}
 }
 

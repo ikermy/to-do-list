@@ -44,11 +44,12 @@ func newTask(t *testing.T, id, title string) *domain.Task {
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	return &domain.Task{
-		ID:        domain.TaskID(id),
-		UserID:    domain.GuestUserID,
-		Title:     titleVO,
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:             domain.TaskID(id),
+		UserID:         domain.GuestUserID,
+		Title:          titleVO,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+		NotifyTelegram: true,
 	}
 }
 
