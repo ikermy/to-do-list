@@ -19,6 +19,10 @@ type Config struct {
 	OTELEnabled     bool
 	OTELServiceName string
 
+	TelegramBotToken    string
+	TelegramBotUsername string
+	AuthRequired        bool
+
 	ShutdownTimeout   time.Duration
 	ReadPoolSize      int
 	MaxBodyBytes      int64
@@ -28,21 +32,34 @@ type Config struct {
 	IdleTimeout       time.Duration
 }
 
-// Load reads configuration from the environment, applying safe defaults.
+// Load reads configuration from the environment, applying safe defaults. A local
+// .env file (path from ENV_FILE, default ".env") is loaded first and does not
+// override variables that are already set in the environment.
 func Load() (Config, error) {
+	envFile := os.Getenv("ENV_FILE")
+	if envFile == "" {
+		envFile = ".env"
+	}
+	if err := loadDotEnv(envFile); err != nil {
+		return Config{}, fmt.Errorf("load %s: %w", envFile, err)
+	}
+
 	cfg := Config{
-		Port:              envString("PORT", "8080"),
-		DBPath:            envString("DB_PATH", "./data/app.db"),
-		LogFormat:         strings.ToLower(envString("LOG_FORMAT", "json")),
-		OTELEnabled:       envBool("OTEL_ENABLED", false),
-		OTELServiceName:   envString("OTEL_SERVICE_NAME", "todo"),
-		ShutdownTimeout:   envDuration("SHUTDOWN_TIMEOUT", 10*time.Second),
-		ReadPoolSize:      envInt("READ_POOL_SIZE", 4),
-		MaxBodyBytes:      envInt64("MAX_BODY_BYTES", 64<<10),
-		ReadHeaderTimeout: envDuration("READ_HEADER_TIMEOUT", 5*time.Second),
-		ReadTimeout:       envDuration("READ_TIMEOUT", 15*time.Second),
-		WriteTimeout:      envDuration("WRITE_TIMEOUT", 15*time.Second),
-		IdleTimeout:       envDuration("IDLE_TIMEOUT", 60*time.Second),
+		Port:                envString("PORT", "8080"),
+		DBPath:              envString("DB_PATH", "./data/app.db"),
+		LogFormat:           strings.ToLower(envString("LOG_FORMAT", "json")),
+		OTELEnabled:         envBool("OTEL_ENABLED", false),
+		OTELServiceName:     envString("OTEL_SERVICE_NAME", "joon"),
+		TelegramBotToken:    os.Getenv("TELEGRAM_BOT_TOKEN"),
+		TelegramBotUsername: envString("TELEGRAM_BOT_USERNAME", ""),
+		AuthRequired:        envBool("AUTH_REQUIRED", true),
+		ShutdownTimeout:     envDuration("SHUTDOWN_TIMEOUT", 10*time.Second),
+		ReadPoolSize:        envInt("READ_POOL_SIZE", 4),
+		MaxBodyBytes:        envInt64("MAX_BODY_BYTES", 64<<10),
+		ReadHeaderTimeout:   envDuration("READ_HEADER_TIMEOUT", 5*time.Second),
+		ReadTimeout:         envDuration("READ_TIMEOUT", 15*time.Second),
+		WriteTimeout:        envDuration("WRITE_TIMEOUT", 15*time.Second),
+		IdleTimeout:         envDuration("IDLE_TIMEOUT", 60*time.Second),
 	}
 
 	if cfg.LogFormat != "json" && cfg.LogFormat != "text" {
@@ -62,6 +79,12 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("MAX_BODY_BYTES must be >= 1")
 	}
 	return cfg, nil
+}
+
+// TelegramEnabled reports whether the Telegram Login Widget is configured.
+// When false, the application runs in the single-user (guest) mode.
+func (c Config) TelegramEnabled() bool {
+	return c.TelegramBotToken != ""
 }
 
 func envString(key, fallback string) string {

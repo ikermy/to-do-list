@@ -23,13 +23,13 @@ func NewMetrics() *Metrics {
 	reg := prometheus.NewRegistry()
 
 	requests := prometheus.NewCounterVec(prometheus.CounterOpts{
-		Namespace: "todo",
+		Namespace: "joon",
 		Name:      "http_requests_total",
 		Help:      "Total number of HTTP requests.",
 	}, []string{"method", "route", "status"})
 
 	duration := prometheus.NewHistogramVec(prometheus.HistogramOpts{
-		Namespace: "todo",
+		Namespace: "joon",
 		Name:      "http_request_duration_seconds",
 		Help:      "HTTP request latency in seconds.",
 		Buckets:   prometheus.DefBuckets,

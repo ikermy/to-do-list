@@ -92,3 +92,64 @@ jobs:
 
       - name: build binary
         run: go build -trimpath -o bin/app ./cmd/app
+
+  deploy:
+    name: deploy to Azure VM
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: deploy-azure
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t "joon-app:${GITHUB_SHA}" -f deploy/Dockerfile .
+
+      - name: Export image
+        run: docker save "joon-app:${GITHUB_SHA}" | gzip -9 > joon-image.tar.gz
+
+      - name: Prepare runtime env
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
+        run: |
+          umask 077
+          {
+            echo "PORT=8080"
+            echo "DB_PATH=/data/app.db"
+            echo "LOG_FORMAT=json"
+            echo "LOG_LEVEL=info"
+            echo "AUTH_REQUIRED=true"
+            echo "OTEL_SERVICE_NAME=joon"
+            echo "TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}"
+            echo "TELEGRAM_BOT_USERNAME=${TELEGRAM_BOT_USERNAME}"
+          } > joon.deploy.env
+
+      - name: Configure SSH
+        env:
+          AZURE_SSH_KEY: ${{ secrets.AZURE_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$AZURE_SSH_KEY" > ~/.ssh/azure_key
+          chmod 600 ~/.ssh/azure_key
+
+      - name: Upload artifacts
+        env:
+          AZURE_HOST: ${{ secrets.AZURE_HOST }}
+          AZURE_USER: ${{ secrets.AZURE_USER || 'azureuser' }}
+        run: |
+          scp -i ~/.ssh/azure_key -o StrictHostKeyChecking=accept-new \
+            joon-image.tar.gz joon.deploy.env deploy/remote-deploy.sh \
+            "$AZURE_USER@$AZURE_HOST:/tmp/"
+
+      - name: Deploy on VM
+        env:
+          AZURE_HOST: ${{ secrets.AZURE_HOST }}
+          AZURE_USER: ${{ secrets.AZURE_USER || 'azureuser' }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/azure_key -o StrictHostKeyChecking=accept-new \
+            "$AZURE_USER@$AZURE_HOST" \
+            "IMAGE_TAG='$IMAGE_TAG' bash /tmp/remote-deploy.sh"

@@ -7,6 +7,11 @@ services:
     container_name: joon-todo
     ports:
       - "8080:8080"
+    env_file:
+      # Telegram token and other secrets come from the local .env (git-ignored).
+      # Missing file is allowed so a fresh clone still starts.
+      - path: ../.env
+        required: false
     environment:
       PORT: "8080"
       DB_PATH: "/data/app.db"

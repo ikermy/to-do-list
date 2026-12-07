@@ -3,6 +3,8 @@
 .gitignore
 .idea
 .vscode
+.env
+.env.*
 bin
 data
 *.db
@@ -15,6 +17,12 @@ docker-compose*
 web/node_modules
 web/dist
 
+# Secrets / local deployment artifacts (never bake into the image)
+_TZ
+*.pem
+*.key
+*.tar.gz
+*.deploy.env
+
 # Docs
-PLAN.md
 README.md

@@ -21,6 +21,13 @@
 /tmp/
 .cache/
 
+# --- Deployment artifacts / secrets -----------------------------------------
+/_TZ/
+*.pem
+*.key
+/joon-image.tar.gz
+*.deploy.env
+
 # --- Environment / secrets --------------------------------------------------
 .env
 .env.*

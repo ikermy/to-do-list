@@ -4,8 +4,8 @@
 конкурентно-безопасным SQLite, сквозной типобезопасностью Go ↔ TypeScript и
 современным лёгким интерфейсом.
 
-> **Деплой (CD) не включён** в эту итерацию; **CI** (lint, `go test -race`, проверка
-> контракта, сборка SPA и бинаря) добавлен в `.github/workflows/ci.yml`.
+> **CI/CD** в `.github/workflows/ci.yml`: lint, `go test -race`, проверка контракта,
+> сборка SPA/бинаря и **автодеплой на Azure VM** при пуше в `main`/`master`.
 
 ---
 
@@ -133,6 +133,12 @@ joon/
 
 ### Режим разработки
 
+Локальные секреты берутся из `.env` (в `.gitignore`). Скопируйте шаблон и при
+необходимости заполните токен бота:
+```bash
+cp .env.example .env    # Windows: copy .env.example .env
+```
+
 Бэкенд:
 ```bash
 go run ./cmd/app          # http://localhost:8080
@@ -164,10 +170,19 @@ go build -o bin/app ./cmd/app
 | `LOG_LEVEL` | `debug\|info\|warn\|error` | `info` |
 | `LOG_FORMAT` | `json\|text` | `json` |
 | `OTEL_ENABLED` | включить OTLP-трейсинг | `false` |
-| `OTEL_SERVICE_NAME` | имя сервиса | `todo` |
+| `OTEL_SERVICE_NAME` | имя сервиса | `joon` |
 | `SHUTDOWN_TIMEOUT` | дренирование при остановке | `10s` |
 | `READ_POOL_SIZE` | размер reader-пула | `4` |
 | `MAX_BODY_BYTES` | лимит тела запроса | `65536` |
+| `TELEGRAM_BOT_TOKEN` | токен бота (из `.env`); включает Telegram-auth | — |
+| `TELEGRAM_BOT_USERNAME` | username бота для виджета | — |
+| `AUTH_REQUIRED` | требовать вход при заданном токене | `true` |
+| `ENV_FILE` | путь к `.env` | `.env` |
+
+`.env` подхватывается при старте и **не переопределяет** уже заданные env-переменные;
+`.env` в `.gitignore`, в репозиторий кладётся только `.env.example`. Загрузка токена
+реализована; сам вход через **Telegram Login Widget** спроектирован во внутреннем
+дизайн-документе (вне репозитория). Пустой `TELEGRAM_BOT_TOKEN` — гостевой режим.
 
 ---
 
@@ -199,9 +214,11 @@ make gen     # oapi-codegen (Go) + openapi-typescript (TS)
 - **backend:** `go vet`, `golangci-lint`, `go test -race`, проверку что
   `server.gen.go` соответствует `api/openapi.yaml` (`git diff --exit-code`);
 - **frontend:** `npm ci`, `svelte-check`, `vite build`, проверку `schema.d.ts`;
-- **build:** сборку SPA и `go build ./cmd/app`.
+- **build:** сборку SPA и `go build ./cmd/app`;
+- **deploy (CD):** на пуш в `main`/`master` — сборку Docker-образа, передачу по SSH на
+  Azure VM, `docker load` и перезапуск контейнера с healthcheck (`/healthz`).
 
-То же локально: `make ci`.
+То же локально: `make ci` (без деплоя).
 
 ### Чистая упаковка архива (важно для ревью)
 
@@ -217,6 +234,32 @@ make archive      # → joon-clean.zip из HEAD (без node_modules/.git/bin/d
 `web/dist` хранится в репозитории намеренно: он встраивается через `//go:embed`,
 поэтому свежий клон собирается командой `go build ./cmd/app` без предварительной
 сборки фронта. Пересобирается он в `make build`, CI и Dockerfile.
+
+### Деплой на Azure VM (CD)
+
+Пуш в `main`/`master` запускает job `deploy`: собирает образ из `deploy/Dockerfile`,
+передаёт его по SSH на VM, делает `docker load` и перезапускает контейнер на **порту 80**
+(NSG открыт на 80/443/22). БД живёт в named volume `joon-data` и переживает деплой.
+Скрипт — [`deploy/remote-deploy.sh`](deploy/remote-deploy.sh).
+
+Требуемые GitHub Secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Значение |
+|--------|----------|
+| `TELEGRAM_BOT_TOKEN` | токен бота (добавлен) |
+| `TELEGRAM_BOT_USERNAME` | username бота (добавлен) |
+| `AZURE_SSH_KEY` | **содержимое** `_TZ/joon_key.pem` (приватный ключ VM) |
+| `AZURE_HOST` | публичный IP ресурса `joon-ip` (Azure Portal → `joon-ip`) |
+| `AZURE_USER` | опционально; по умолчанию `azureuser` |
+
+`AZURE_SSH_KEY` и `AZURE_HOST` обязательны. Ключ и `_TZ/` **не** попадают в Git
+(`.gitignore`) и в Docker-образ (`.dockerignore`). Пример через `gh`:
+
+```bash
+gh secret set AZURE_SSH_KEY < "_TZ/joon_key.pem"
+gh secret set AZURE_HOST --body "<PUBLIC_IP>"
+# gh secret set AZURE_USER --body "azureuser"   # необязательно
+```
 
 ---
 
@@ -250,12 +293,12 @@ make archive      # → joon-clean.zip из HEAD (без node_modules/.git/bin/d
 
 ---
 
-## Не включено в эту итерацию
+## Не настроено (за рамками итерации)
 
-- **CD/деплой** (Fly.io/Render/публикация образа). Локальный запуск в Docker есть
-  (`deploy/`), а к production-деплою проект готов: `/healthz`, `/readyz`, `/metrics`,
-  конфиг через окружение и graceful shutdown.
-- **Автодеплой в CI** — сам CI (lint/test/build) добавлен; CD не настроен.
+- **HTTPS/TLS** на VM (пока HTTP на порту 80; NSG открыт и для 443 — можно добавить
+  reverse-proxy с Let's Encrypt/Caddy).
+- **Telegram Login Widget** — загрузка токена и конфиг готовы, сам вход спроектирован
+  во внутреннем дизайн-документе (вне репозитория), но ещё не реализован.
 
 ---
 
