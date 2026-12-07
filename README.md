@@ -238,8 +238,17 @@ make archive      # → joon-clean.zip из HEAD (без node_modules/.git/bin/d
 ### Деплой на Azure VM (CD)
 
 Пуш в `main`/`master` запускает job `deploy`: собирает образ из `deploy/Dockerfile`,
-передаёт его по SSH на VM, делает `docker load` и перезапускает контейнер на **порту 80**
-(NSG открыт на 80/443/22). БД живёт в named volume `joon-data` и переживает деплой.
+передаёт его по SSH на VM, делает `docker load` и перезапускает приложение. Схема:
+
+- приложение слушает только `127.0.0.1:8080`;
+- **Caddy** (контейнер с `--network host`) слушает `80/443`, автоматически получает и
+  продлевает сертификат **Let's Encrypt** для `APP_DOMAIN` и проксирует на приложение
+  (HTTP→HTTPS редирект, HSTS — из коробки);
+- БД — named volume `joon-data`, сертификаты — volume `caddy_data`; оба переживают деплой;
+- публичный адрес: **https://todo.indonesiacentral.cloudapp.azure.com/**.
+
+Домен задаётся переменной репозитория `APP_DOMAIN` (Settings → Variables and secrets →
+Actions → Variables). Если не задана — используется `todo.indonesiacentral.cloudapp.azure.com`.
 Скрипт — [`deploy/remote-deploy.sh`](deploy/remote-deploy.sh).
 
 Требуемые GitHub Secrets (Settings → Secrets and variables → Actions):
@@ -295,8 +304,6 @@ gh secret set AZURE_HOST --body "<PUBLIC_IP>"
 
 ## Не настроено (за рамками итерации)
 
-- **HTTPS/TLS** на VM (пока HTTP на порту 80; NSG открыт и для 443 — можно добавить
-  reverse-proxy с Let's Encrypt/Caddy).
 - **Telegram Login Widget** — загрузка токена и конфиг готовы, сам вход спроектирован
   во внутреннем дизайн-документе (вне репозитория), но ещё не реализован.
 
