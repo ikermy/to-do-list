@@ -65,10 +65,11 @@ type meUser struct {
 }
 
 type meResponse struct {
-	AuthEnabled         bool    `json:"authEnabled"`
-	Authenticated       bool    `json:"authenticated"`
-	TelegramBotUsername string  `json:"telegramBotUsername,omitempty"`
-	User                *meUser `json:"user,omitempty"`
+	AuthEnabled            bool    `json:"authEnabled"`
+	Authenticated          bool    `json:"authenticated"`
+	NotificationsConnected bool    `json:"notificationsConnected"`
+	TelegramBotUsername    string  `json:"telegramBotUsername,omitempty"`
+	User                   *meUser `json:"user,omitempty"`
 }
 
 // Me reports the current authentication state to the SPA.
@@ -100,6 +101,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp.Authenticated = true
+	resp.NotificationsConnected = user.NotificationsEnabled && user.TelegramChatID != 0
 	resp.User = toMeUser(user)
 	writeJSON(w, resp)
 }

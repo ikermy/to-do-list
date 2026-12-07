@@ -13,6 +13,8 @@
 
 - Вход через **Telegram Login Widget**; задачи **изолированы по пользователю**
   (`user_id`), сессия — в HttpOnly-cookie.
+- **«Подключить уведомления»**: deep-link к боту, одноразовый токен и привязка
+  Telegram-чата (`chat_id`) через webhook `/start`.
 - Добавление задач (Enter / кнопка), тримминг и валидация на бэкенде и фронтенде.
 - Отметка выполнения с **оптимистичным обновлением** и откатом при ошибке.
 - Удаление задач с оптимистичным удалением и откатом.
@@ -86,6 +88,9 @@
 | `GET` | `/api/v1/auth/telegram` | Callback Telegram Login Widget | 302 |
 | `GET` | `/api/v1/auth/me` | Текущий статус входа | 200 |
 | `POST` | `/api/v1/auth/logout` | Выход (удаление сессии) | 204 |
+| `POST` | `/api/v1/notifications/connect` | Deep-link для подключения уведомлений | 200 |
+| `DELETE` | `/api/v1/notifications/connect` | Отключить уведомления | 204 |
+| `POST` | `/api/v1/telegram/webhook` | Webhook бота (secret header) | 200 |
 | `GET` | `/healthz` | Liveness | 200 |
 | `GET` | `/readyz` | Readiness (ping БД) | 200 / 503 |
 | `GET` | `/metrics` | Prometheus-метрики | 200 |
@@ -113,6 +118,11 @@
 - Без `TELEGRAM_BOT_TOKEN` — **гостевой режим** (единый пользователь `guest`),
   виджет не показывается.
 - CSP разрешает `https://telegram.org` (скрипт) и `https://oauth.telegram.org` (iframe).
+- **Подключение уведомлений:** `POST /api/v1/notifications/connect` выдаёт одноразовый
+  deep-link `https://t.me/<bot>?start=<token>`; бот получает `/start <token>` на
+  `POST /api/v1/telegram/webhook` (проверка `X-Telegram-Bot-Api-Secret-Token`),
+  привязывает `chat_id` и подтверждает сообщением. Статус отдаётся в
+  `/api/v1/auth/me` полем `notificationsConnected`.
 
 ---
 
@@ -199,6 +209,8 @@ go build -o bin/app ./cmd/app
 | `TELEGRAM_BOT_USERNAME` | username бота для виджета | — |
 | `AUTH_REQUIRED` | требовать вход при заданном токене | `true` |
 | `SESSION_TTL` | время жизни сессии | `720h` |
+| `PUBLIC_BASE_URL` | публичный URL для регистрации Telegram webhook | — |
+| `TELEGRAM_WEBHOOK_SECRET` | секрет webhook (по умолчанию — SHA256(bot token)) | — |
 | `ENV_FILE` | путь к `.env` | `.env` |
 
 `.env` подхватывается при старте и **не переопределяет** уже заданные env-переменные;
@@ -266,6 +278,8 @@ make archive      # → joon-clean.zip из HEAD (без node_modules/.git/bin/d
 - **Caddy** (контейнер с `--network host`) слушает `80/443`, автоматически получает и
   продлевает сертификат **Let's Encrypt** для `APP_DOMAIN` и проксирует на приложение
   (HTTP→HTTPS редирект, HSTS — из коробки);
+- `PUBLIC_BASE_URL=https://<APP_DOMAIN>` попадает в env контейнера, поэтому при старте
+  приложение автоматически регистрирует Telegram webhook (`setWebhook`);
 - БД — named volume `joon-data`, сертификаты — volume `caddy_data`; оба переживают деплой;
 - публичный адрес: **https://todo.indonesiacentral.cloudapp.azure.com/**.
 
@@ -330,6 +344,9 @@ gh secret set AZURE_HOST --body "<PUBLIC_IP>"
 - CSRF-защита опирается на `SameSite=Lax` + `HttpOnly`/`Secure` cookie; отдельного
   CSRF-токена нет.
 - Нет rate limiting на auth-эндпоинты.
+- **Напоминания/рассылка по дедлайнам ещё не реализованы**: сейчас доступно только
+  подключение чата и подтверждающее сообщение; отправка уведомлений — следующий
+  этап (раздел 18 внутреннего плана).
 - Гостевой режим (без токена) — один общий список без логина.
 
 ---

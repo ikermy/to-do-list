@@ -2,14 +2,18 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"joon/internal/adapter/inbound/http"
 	"joon/internal/adapter/outbound/sqlite"
+	"joon/internal/adapter/outbound/telegram"
 	"joon/internal/platform/config"
 	"joon/internal/platform/system"
 	"joon/internal/platform/telemetry"
@@ -71,18 +75,48 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	)
 	logger.Info("telegram auth", "enabled", authEnabled)
 
+	if err := authRepo.DeleteExpiredConnectTokens(ctx, time.Now()); err != nil {
+		logger.Warn("cleanup connect tokens", "error", err)
+	}
+
+	var notificationsHandler *httpadapter.NotificationHandler
+	var telegramWebhook *httpadapter.TelegramWebhookHandler
+	if authEnabled {
+		bot := telegram.NewBot(cfg.TelegramBotToken)
+		webhookSecret := cfg.TelegramWebhookSecret
+		if webhookSecret == "" {
+			sum := sha256.Sum256([]byte(cfg.TelegramBotToken))
+			webhookSecret = hex.EncodeToString(sum[:])
+		}
+		notificationsHandler = httpadapter.NewNotificationHandler(authRepo, authRepo, cfg.TelegramBotUsername)
+		telegramWebhook = httpadapter.NewTelegramWebhookHandler(authRepo, authRepo, bot, webhookSecret, logger)
+
+		if cfg.PublicBaseURL != "" {
+			webhookURL := strings.TrimRight(cfg.PublicBaseURL, "/") + "/api/v1/telegram/webhook"
+			setCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			if err := bot.SetWebhook(setCtx, webhookURL, webhookSecret); err != nil {
+				logger.Warn("register telegram webhook", "error", err, "url", webhookURL)
+			} else {
+				logger.Info("telegram webhook registered", "url", webhookURL)
+			}
+			cancel()
+		}
+	}
+
 	webFS, err := fs.Sub(web.Dist, "dist")
 	if err != nil {
 		return err
 	}
 
 	handler := httpadapter.NewRouter(httpadapter.RouterConfig{
-		Server:      server,
-		Auth:        authHandler,
-		Sessions:    authRepo,
-		AuthEnabled: authEnabled,
-		Logger:      logger,
-		WebFS:       webFS,
+		Server:          server,
+		Auth:            authHandler,
+		Notifications:   notificationsHandler,
+		TelegramWebhook: telegramWebhook,
+		Sessions:        authRepo,
+		AuthEnabled:     authEnabled,
+		Logger:          logger,
+		WebFS:           webFS,
 		Ready: func(ctx context.Context) error {
 			return db.Reader.PingContext(ctx)
 		},

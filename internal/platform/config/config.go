@@ -19,10 +19,12 @@ type Config struct {
 	OTELEnabled     bool
 	OTELServiceName string
 
-	TelegramBotToken    string
-	TelegramBotUsername string
-	AuthRequired        bool
-	SessionTTL          time.Duration
+	TelegramBotToken      string
+	TelegramBotUsername   string
+	AuthRequired          bool
+	SessionTTL            time.Duration
+	PublicBaseURL         string
+	TelegramWebhookSecret string
 
 	ShutdownTimeout   time.Duration
 	ReadPoolSize      int
@@ -46,22 +48,24 @@ func Load() (Config, error) {
 	}
 
 	cfg := Config{
-		Port:                envString("PORT", "8080"),
-		DBPath:              envString("DB_PATH", "./data/app.db"),
-		LogFormat:           strings.ToLower(envString("LOG_FORMAT", "json")),
-		OTELEnabled:         envBool("OTEL_ENABLED", false),
-		OTELServiceName:     envString("OTEL_SERVICE_NAME", "joon"),
-		TelegramBotToken:    os.Getenv("TELEGRAM_BOT_TOKEN"),
-		TelegramBotUsername: envString("TELEGRAM_BOT_USERNAME", ""),
-		AuthRequired:        envBool("AUTH_REQUIRED", true),
-		SessionTTL:          envDuration("SESSION_TTL", 720*time.Hour),
-		ShutdownTimeout:     envDuration("SHUTDOWN_TIMEOUT", 10*time.Second),
-		ReadPoolSize:        envInt("READ_POOL_SIZE", 4),
-		MaxBodyBytes:        envInt64("MAX_BODY_BYTES", 64<<10),
-		ReadHeaderTimeout:   envDuration("READ_HEADER_TIMEOUT", 5*time.Second),
-		ReadTimeout:         envDuration("READ_TIMEOUT", 15*time.Second),
-		WriteTimeout:        envDuration("WRITE_TIMEOUT", 15*time.Second),
-		IdleTimeout:         envDuration("IDLE_TIMEOUT", 60*time.Second),
+		Port:                  envString("PORT", "8080"),
+		DBPath:                envString("DB_PATH", "./data/app.db"),
+		LogFormat:             strings.ToLower(envString("LOG_FORMAT", "json")),
+		OTELEnabled:           envBool("OTEL_ENABLED", false),
+		OTELServiceName:       envString("OTEL_SERVICE_NAME", "joon"),
+		TelegramBotToken:      os.Getenv("TELEGRAM_BOT_TOKEN"),
+		TelegramBotUsername:   envString("TELEGRAM_BOT_USERNAME", ""),
+		AuthRequired:          envBool("AUTH_REQUIRED", true),
+		SessionTTL:            envDuration("SESSION_TTL", 720*time.Hour),
+		PublicBaseURL:         envString("PUBLIC_BASE_URL", ""),
+		TelegramWebhookSecret: os.Getenv("TELEGRAM_WEBHOOK_SECRET"),
+		ShutdownTimeout:       envDuration("SHUTDOWN_TIMEOUT", 10*time.Second),
+		ReadPoolSize:          envInt("READ_POOL_SIZE", 4),
+		MaxBodyBytes:          envInt64("MAX_BODY_BYTES", 64<<10),
+		ReadHeaderTimeout:     envDuration("READ_HEADER_TIMEOUT", 5*time.Second),
+		ReadTimeout:           envDuration("READ_TIMEOUT", 15*time.Second),
+		WriteTimeout:          envDuration("WRITE_TIMEOUT", 15*time.Second),
+		IdleTimeout:           envDuration("IDLE_TIMEOUT", 60*time.Second),
 	}
 
 	if cfg.LogFormat != "json" && cfg.LogFormat != "text" {

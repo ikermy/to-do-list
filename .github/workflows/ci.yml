@@ -114,6 +114,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN || 'todo.indonesiacentral.cloudapp.azure.com' }}
         run: |
           umask 077
           {
@@ -124,6 +125,7 @@ jobs:
             echo "AUTH_REQUIRED=true"
             echo "SESSION_TTL=720h"
             echo "OTEL_SERVICE_NAME=joon"
+            echo "PUBLIC_BASE_URL=https://${APP_DOMAIN}"
             echo "TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}"
             echo "TELEGRAM_BOT_USERNAME=${TELEGRAM_BOT_USERNAME}"
           } > joon.deploy.env

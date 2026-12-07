@@ -2,7 +2,13 @@ import { createMutation, createQuery } from '@tanstack/svelte-query'
 import { queryClient } from '../query-client'
 import { pushToast } from '../toast.svelte'
 import { api, ApiError, type Task } from './client'
-import { fetchMe, logout as logoutRequest, type MeResponse } from './auth'
+import {
+  connectNotifications,
+  disconnectNotifications,
+  fetchMe,
+  logout as logoutRequest,
+  type MeResponse,
+} from './auth'
 
 const TASKS_KEY = ['tasks', 'all'] as const
 
@@ -41,6 +47,36 @@ export function useMeQuery() {
       queryKey: ['me'],
       queryFn: fetchMe,
       staleTime: 60_000,
+      // Picks up the "connected" state when the user returns from Telegram.
+      refetchOnWindowFocus: true,
+    }),
+    () => queryClient,
+  )
+}
+
+/** Returns a deep link and opens Telegram to bind notifications. */
+export function useConnectNotifications() {
+  return createMutation(
+    () => ({
+      mutationFn: connectNotifications,
+      onSuccess: (url) => {
+        window.open(url, '_blank', 'noopener,noreferrer')
+        pushToast('Откройте Telegram, нажмите «Start» и вернитесь сюда', 'success')
+      },
+      onError: (err) => pushToast(errorMessage(err)),
+    }),
+    () => queryClient,
+  )
+}
+
+export function useDisconnectNotifications() {
+  return createMutation(
+    () => ({
+      mutationFn: disconnectNotifications,
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: ['me'] })
+      },
+      onError: (err) => pushToast(errorMessage(err)),
     }),
     () => queryClient,
   )

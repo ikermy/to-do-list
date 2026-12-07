@@ -2,8 +2,10 @@
   import { onMount } from 'svelte'
   import type { Task } from './lib/api/client'
   import {
+    useConnectNotifications,
     useCreateTask,
     useDeleteTask,
+    useDisconnectNotifications,
     useLogout,
     useMeQuery,
     useTasksQuery,
@@ -27,6 +29,8 @@
   const toggleTask = useToggleTask()
   const deleteTask = useDeleteTask()
   const logoutMutation = useLogout()
+  const connectNotifications = useConnectNotifications()
+  const disconnectNotifications = useDisconnectNotifications()
 
   let filter = $state<Filter>('all')
 
@@ -169,6 +173,36 @@
         {/if}
       </div>
     </header>
+
+    {#if me?.authEnabled}
+      <div
+        class="mb-4 flex flex-col gap-2 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between {me.notificationsConnected
+          ? 'border-emerald-200 bg-emerald-50/70 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200'
+          : 'border-slate-200 bg-white/60 text-slate-600 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300'}"
+      >
+        {#if me.notificationsConnected}
+          <span>🔔 Уведомления в Telegram включены</span>
+          <button
+            type="button"
+            class="self-start rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium transition hover:opacity-80 disabled:opacity-50 dark:border-slate-600 sm:self-auto"
+            disabled={disconnectNotifications.isPending}
+            onclick={() => disconnectNotifications.mutate()}
+          >
+            Отключить
+          </button>
+        {:else}
+          <span>Включите напоминания о задачах в Telegram</span>
+          <button
+            type="button"
+            class="self-start rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50 sm:self-auto"
+            disabled={connectNotifications.isPending}
+            onclick={() => connectNotifications.mutate()}
+          >
+            Подключить уведомления
+          </button>
+        {/if}
+      </div>
+    {/if}
 
     <section
       class="rounded-2xl border border-slate-200/80 bg-white/70 p-4 shadow-xl shadow-slate-200/40 backdrop-blur sm:p-6 dark:border-slate-800 dark:bg-slate-900/60 dark:shadow-black/20"

@@ -301,3 +301,55 @@ func TestAuthRepo_UpsertAndSession(t *testing.T) {
 		t.Fatalf("get deleted session = %v, want ErrUnauthenticated", err)
 	}
 }
+
+func TestAuthRepo_ConnectToken(t *testing.T) {
+	db := newTestDB(t)
+	auth := sqlite.NewAuthRepo(db)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+
+	user, err := auth.UpsertTelegramUser(ctx, &domain.User{ID: "u1", TelegramID: 7, FirstName: "Alice", CreatedAt: now})
+	if err != nil {
+		t.Fatalf("upsert user: %v", err)
+	}
+
+	if err := auth.CreateConnectToken(ctx, "tok-1", user.ID, now.Add(10*time.Minute)); err != nil {
+		t.Fatalf("create token: %v", err)
+	}
+	got, err := auth.ConsumeConnectToken(ctx, "tok-1", now)
+	if err != nil {
+		t.Fatalf("consume token: %v", err)
+	}
+	if got != user.ID {
+		t.Fatalf("token user = %q, want %q", got, user.ID)
+	}
+	if _, err := auth.ConsumeConnectToken(ctx, "tok-1", now); !errors.Is(err, domain.ErrConnectTokenInvalid) {
+		t.Fatalf("reuse = %v, want ErrConnectTokenInvalid", err)
+	}
+
+	if err := auth.CreateConnectToken(ctx, "tok-2", user.ID, now.Add(-time.Minute)); err != nil {
+		t.Fatalf("create expired token: %v", err)
+	}
+	if _, err := auth.ConsumeConnectToken(ctx, "tok-2", now); !errors.Is(err, domain.ErrConnectTokenInvalid) {
+		t.Fatalf("expired = %v, want ErrConnectTokenInvalid", err)
+	}
+
+	if err := auth.SetTelegramChat(ctx, user.ID, 555, true); err != nil {
+		t.Fatalf("set telegram chat: %v", err)
+	}
+	reloaded, err := auth.GetByID(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("get user: %v", err)
+	}
+	if reloaded.TelegramChatID != 555 || !reloaded.NotificationsEnabled {
+		t.Fatalf("unexpected user after connect: %+v", reloaded)
+	}
+
+	if err := auth.SetNotificationsEnabled(ctx, user.ID, false); err != nil {
+		t.Fatalf("disable notifications: %v", err)
+	}
+	reloaded, _ = auth.GetByID(ctx, user.ID)
+	if reloaded.NotificationsEnabled {
+		t.Fatal("notifications should be disabled")
+	}
+}

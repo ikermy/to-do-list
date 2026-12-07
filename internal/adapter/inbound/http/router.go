@@ -17,14 +17,16 @@ import (
 
 // RouterConfig carries the dependencies needed to assemble the HTTP handler.
 type RouterConfig struct {
-	Server       *Server
-	Auth         *AuthHandler
-	Sessions     domain.SessionRepository
-	AuthEnabled  bool
-	Logger       *slog.Logger
-	WebFS        fs.FS
-	Ready        func(context.Context) error
-	MaxBodyBytes int64
+	Server          *Server
+	Auth            *AuthHandler
+	Notifications   *NotificationHandler
+	TelegramWebhook *TelegramWebhookHandler
+	Sessions        domain.SessionRepository
+	AuthEnabled     bool
+	Logger          *slog.Logger
+	WebFS           fs.FS
+	Ready           func(context.Context) error
+	MaxBodyBytes    int64
 }
 
 // NewRouter assembles the API, auth, health/readiness probes, metrics, optional
@@ -43,6 +45,13 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		apiMux.HandleFunc("GET /api/v1/auth/telegram", cfg.Auth.TelegramCallback)
 		apiMux.HandleFunc("GET /api/v1/auth/me", cfg.Auth.Me)
 		apiMux.HandleFunc("POST /api/v1/auth/logout", cfg.Auth.Logout)
+	}
+	if cfg.Notifications != nil {
+		apiMux.HandleFunc("POST /api/v1/notifications/connect", cfg.Notifications.Connect)
+		apiMux.HandleFunc("DELETE /api/v1/notifications/connect", cfg.Notifications.Disconnect)
+	}
+	if cfg.TelegramWebhook != nil {
+		apiMux.Handle("POST /api/v1/telegram/webhook", cfg.TelegramWebhook)
 	}
 
 	apiHandler := withSession(cfg.Sessions, cfg.AuthEnabled, apiMux)
