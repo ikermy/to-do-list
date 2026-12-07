@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import type { Task } from '../api/client'
   import TaskItem from './TaskItem.svelte'
 
@@ -21,6 +22,24 @@
     ondelete,
     onupdateschedule,
   }: Props = $props()
+
+  // A shared reactive clock keeps overdue badges fresh without a reload.
+  let now = $state(Date.now())
+
+  onMount(() => {
+    function tick() {
+      now = Date.now()
+    }
+    const id = setInterval(tick, 15_000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  })
 </script>
 
 {#if loading && tasks.length === 0}
@@ -55,6 +74,7 @@
     {#each tasks as task (task.id)}
       <TaskItem
         {task}
+        {now}
         busy={busyIds.has(task.id)}
         {notificationsAvailable}
         {ontoggle}

@@ -3,6 +3,7 @@
 
   interface Props {
     task: Task
+    now: number
     busy?: boolean
     notificationsAvailable?: boolean
     ontoggle: (task: Task) => void
@@ -12,6 +13,7 @@
 
   let {
     task,
+    now,
     busy = false,
     notificationsAvailable = false,
     ontoggle,
@@ -34,7 +36,7 @@
         }).format(due)
       : '',
   )
-  const overdue = $derived(!!due && !task.done && due.getTime() < Date.now())
+  const overdue = $derived(!!due && !task.done && due.getTime() <= now)
   const showNotifyBadge = $derived(
     !!task.dueAt && task.notifyTelegram && notificationsAvailable,
   )
